@@ -1,0 +1,2 @@
+# Required only for REPLACE_ZSTD OTA partitions; tested with this version.
+zstandard==0.23.0

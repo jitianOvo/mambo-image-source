@@ -1,0 +1,10 @@
+[
+  {
+    "filename": "20260919032142b0121249bca6cee46e692e86c869dd17.zip",
+    "metadata": "anti-rollback-level=0\navb_pk_hash=4d20316a3ab4b26f58926f0168d4154ae59e9c05\nhardware-device=PD2546MA\nota-control=ro.vivo.system.region.version,none,W10|ro.vgc.cust.name,none,NULL,V000|\nota-required-cache=0\nota-type=AB\npackage-type=dota\npost-boot-security_patch=2026-08-01\npost-build=vivo/canoe/canoe:16/BP2A.250605.031.A3/compiler260918215355:user/release-keys\npost-build-incremental=compiler260918215355\npost-sdk-level=36\npost-security-patch-level=2026-08-01\npost-security_patch=2026-08-01\npost-timestamp=1789739635\npost-vendor-security_patch=2026-08-01\npost-version=PD2546_A_16.0.19.7.W10.V000L1\npre-device=canoe\nregion_verison=W10\nvbuild-version=16\nvfs-type=erofs\nvos-version=16.0\nvota-tags=user\nvpost-install=true\nzeldadoor=true\nwipe-data=true\nvota-update=recovery\nvuserdata-space-usage=4\n"
+  },
+  {
+    "filename": "202609021841281cccd2b990149b270c833042c6611dcb.zip",
+    "metadata": "anti-rollback-level=1\navb_pk_hash=c7461bc1e120bb17c8df43b46d23a143a15a1ab9\nhardware-device=PD2547MA\nota-control=ro.vivo.system.region.version,none,W10|ro.vgc.cust.name,none,NULL,V000|\nota-required-cache=0\nota-type=AB\npackage-type=dota\npost-boot-security_patch=2026-07-01\npost-build=vivo/canoe/canoe:16/BP2A.250605.031.A3/compiler260827214657:user/release-keys\npost-build-incremental=compiler260827214657\npost-sdk-level=36\npost-security-patch-level=2026-07-01\npost-security_patch=2026-07-01\npost-timestamp=1787838417\npost-vendor-security_patch=2026-07-01\npost-version=PD2547_A_16.0.22.14.W10\npre-device=canoe\nregion_verison=W10\nvbuild-version=16\nvfs-type=erofs\nvos-version=16.0\nvota-tags=user\nvpost-install=true\nzeldadoor=true\nwipe-data=true\nvota-update=recovery\nvgc-inc=true\nvuserdata-space-usage=2256\n"
+  }
+]

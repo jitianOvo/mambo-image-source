@@ -1,0 +1,373 @@
+"""曼波镜像源 0.7.0 — Tkinter desktop entry point."""
+import json
+import os
+import queue
+import subprocess
+import sys
+import threading
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from extractor import validate_url
+from xiaomi_ui import XiaomiPanel
+from presentation import friendly_error
+from app_icons import ASSETS, apply_window_icon, set_app_id
+
+ROOT = Path(__file__).resolve().parent
+CST = timezone(timedelta(hours=8))
+
+
+def make_command(url, output, partition, budget):
+    url = validate_url(url)
+    if partition not in ('boot', 'init_boot'):
+        raise ValueError('请选择 boot 或 init_boot 分区')
+    if not 1 <= int(budget) <= 1024:
+        raise ValueError('下载预算应为 1–1024 MiB')
+    return [sys.executable, '-u', str(ROOT / 'extractor.py'), url, '-o', str(output),
+            '-p', partition, '--max-download-mib', str(budget), '--json-events']
+
+
+class App:
+    def __init__(self, root):
+        self.root = root
+        self.process = None
+        self.events = queue.Queue()
+        self.cancelled = False
+        self.result = None
+        self.failure = None
+        self.action = 'extract'
+        self.parsed_info = None
+        self.parsed_url = None
+        self.task_url = None
+        self.current_output = None
+        self.closing = False
+        self.destroyed = False
+        self.kill_timer = None
+        self.url = tk.StringVar()
+        self.partition = tk.StringVar(value='init_boot')
+        self.output = tk.StringVar(value=str(ROOT / 'outputs'))
+        self.budget = tk.StringVar(value='256')
+        self.status = tk.StringVar(value='粘贴链接后开始')
+        self.downloaded = tk.StringVar(value='0 MB')
+        self.archive_size = tk.StringVar(value='—')
+        self.result_text = tk.StringVar()
+        self.info_text = tk.StringVar(value='小米 · 红米 · 一加 · 真我 · OPPO · vivo · iQOO')
+        root.title('曼波镜像源 · v0.7.0')
+        apply_window_icon(root)
+        root.geometry('1180x800')
+        root.minsize(1080, 740)
+        root.configure(bg='#f3f6fa')
+        root.protocol('WM_DELETE_WINDOW', self.on_close)
+        self._build()
+        self.url.trace_add('write', self.link_changed)
+        root.bind('<Control-Return>', lambda event: self.catalog_panel.selected_task('extract') if self.notebook.index('current') == 0 else self.start())
+        root.bind('<Escape>', lambda event: self.catalog_panel.cancel() if self.notebook.index('current') == 0 else self.cancel())
+        self.timer = root.after(80, self.poll)
+
+    def _build(self):
+        style = ttk.Style(self.root)
+        style.theme_use('clam')
+        style.configure('.', font=('Microsoft YaHei UI', 10), background='#f3f6fa', foreground='#1c2d47')
+        style.configure('TFrame', background='#f3f6fa')
+        style.configure('Card.TFrame', background='white')
+        style.configure('Card.TLabel', background='white')
+        style.configure('Muted.TLabel', foreground='#718096')
+        style.configure('TEntry', fieldbackground='white', padding=7)
+        style.configure('TButton', padding=(12, 7), background='#e7edf5', borderwidth=0)
+        style.map('TButton', background=[('active', '#d5e0ee')])
+        style.configure('Accent.TButton', background='#246bfe', foreground='white', font=('Microsoft YaHei UI', 10, 'bold'))
+        style.map('Accent.TButton', background=[('disabled', '#a2b7dd'), ('active', '#1858d9')], foreground=[('disabled', '#eef3ff')])
+        style.configure('TRadiobutton', background='white', padding=8)
+        style.configure('Horizontal.TProgressbar', troughcolor='#e4ebf5', background='#20b8ac', borderwidth=0, thickness=8)
+        style.configure('Firmware.Treeview', rowheight=36, background='white', fieldbackground='white', borderwidth=0)
+        style.configure('Devices.Treeview', rowheight=31, background='white', fieldbackground='white', borderwidth=0)
+        style.configure('Treeview.Heading', background='#eef2f7', foreground='#65748b', relief='flat', padding=(10, 9), font=('Microsoft YaHei UI', 9))
+        style.map('Treeview', background=[('selected', '#e6efff')], foreground=[('selected', '#1959be')])
+        style.configure('TNotebook', borderwidth=0)
+        style.configure('TNotebook.Tab', padding=(20, 10), background='#f3f6fa', foreground='#718096')
+        style.map('TNotebook.Tab', background=[('selected', '#ffffff')], foreground=[('selected', '#1959be')],
+                  padding=[('selected', (20, 10))])
+
+        hero = tk.Frame(self.root, bg='#13233d', height=90)
+        hero.pack(fill='x')
+        hero.pack_propagate(False)
+        self.logo_image = tk.PhotoImage(master=self.root, file=str(ASSETS / 'logo.png'))
+        logo = tk.Label(hero, image=self.logo_image, bg='#13233d', borderwidth=0)
+        logo.pack(side='left', padx=(26, 16), pady=7)
+        titles = tk.Frame(hero, bg='#13233d')
+        titles.pack(side='left', pady=14)
+        tk.Label(titles, text='曼波镜像源', font=('Microsoft YaHei UI', 23, 'bold'), fg='white', bg='#13233d').pack(anchor='w')
+        tk.Label(hero, text='0.7.0', font=('Segoe UI', 11), fg='#90a7c8', bg='#13233d').pack(side='right', padx=28)
+
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.pack(fill='both', expand=True)
+        self.catalog_panel = XiaomiPanel(self.notebook)
+        self.notebook.add(self.catalog_panel, text='固件目录')
+        extraction_page = ttk.Frame(self.notebook)
+        self.notebook.add(extraction_page, text='直链解析')
+        body = ttk.Frame(extraction_page, padding=(26, 18, 26, 16))
+        body.pack(fill='both', expand=True)
+        ttk.Label(body, text='下载链接', font=('Microsoft YaHei UI', 11, 'bold')).pack(anchor='w')
+        source = ttk.Frame(body)
+        source.pack(fill='x', pady=(9, 4))
+        self.url_entry = ttk.Entry(source, textvariable=self.url)
+        self.url_entry.pack(side='left', fill='x', expand=True)
+        self.parse_button = ttk.Button(source, text='解析链接', command=lambda: self.start(inspect_only=True))
+        self.parse_button.pack(side='right', padx=(8, 0))
+        self.paste_button = ttk.Button(source, text='粘贴链接', command=self.paste)
+        self.paste_button.pack(side='right', padx=(8, 0))
+        ttk.Label(body, textvariable=self.info_text, style='Muted.TLabel', wraplength=1000).pack(anchor='w', pady=(6, 0))
+
+        settings = ttk.Frame(body, style='Card.TFrame', padding=12)
+        settings.pack(fill='x', pady=(14, 12))
+        ttk.Label(settings, text='镜像', style='Card.TLabel').grid(row=0, column=0, sticky='w', padx=(0, 12))
+        self.radios = []
+        for col, part in enumerate(('init_boot', 'boot'), 1):
+            button = ttk.Radiobutton(settings, text=part, value=part, variable=self.partition)
+            button.grid(row=0, column=col, sticky='w')
+            self.radios.append(button)
+        settings.columnconfigure(3, weight=1)
+        destination = ttk.Frame(body)
+        destination.pack(fill='x')
+        ttk.Label(destination, text='保存到').pack(side='left', padx=(0, 12))
+        self.output_entry = ttk.Entry(destination, textvariable=self.output)
+        self.output_entry.pack(side='left', fill='x', expand=True)
+        self.browse_button = ttk.Button(destination, text='选择目录', command=self.browse)
+        self.browse_button.pack(side='right', padx=(8, 0))
+
+        actions = ttk.Frame(body)
+        actions.pack(fill='x', pady=(18, 0))
+        self.start_button = ttk.Button(actions, text='下载分区', style='Accent.TButton', command=self.start)
+        self.start_button.pack(side='left')
+        self.cancel_button = ttk.Button(actions, text='停止', command=self.cancel, state='disabled')
+        self.cancel_button.pack(side='left', padx=8)
+        self.open_button = ttk.Button(actions, text='打开保存位置', command=self.open_output)
+        self.open_button.pack(side='right')
+        metrics = ttk.Frame(body)
+        metrics.pack(fill='x', pady=(17, 8))
+        ttk.Label(metrics, textvariable=self.status).pack(side='left')
+        ttk.Label(metrics, textvariable=self.downloaded, foreground='#16857f', font=('Segoe UI', 12, 'bold')).pack(side='right')
+        ttk.Label(metrics, text='已接收  ', style='Muted.TLabel').pack(side='right')
+        self.progress = ttk.Progressbar(body, mode='determinate', maximum=100)
+        self.progress.pack(fill='x')
+        self.detail = ttk.Label(body, textvariable=self.result_text, style='Muted.TLabel', font=('Microsoft YaHei UI', 9), wraplength=800)
+        self.detail.pack(anchor='w', pady=(7, 12))
+        self.inputs = [self.url_entry, self.paste_button, self.parse_button, self.output_entry, self.browse_button, *self.radios]
+
+    def link_changed(self, *_):
+        self.parsed_info = None
+        self.parsed_url = None
+        self.info_text.set('小米 · 红米 · 一加 · 真我 · OPPO · vivo · iQOO')
+        if self.process is None:
+            self.set_busy(False)
+
+    def append_log(self, text):
+        self.catalog_panel.append(text)
+
+    def paste(self):
+        try:
+            self.url.set(self.root.clipboard_get().strip())
+        except tk.TclError:
+            self.status.set('剪贴板里没有可用文本')
+
+    def browse(self):
+        selected = filedialog.askdirectory(parent=self.root, initialdir=self.output.get() if Path(self.output.get()).is_dir() else str(ROOT))
+        if selected:
+            self.output.set(selected)
+
+    def set_busy(self, busy):
+        for widget in self.inputs:
+            widget.configure(state='disabled' if busy else 'normal')
+        self.start_button.configure(state='disabled' if busy else 'normal')
+        self.cancel_button.configure(state='normal' if busy else 'disabled')
+        if not busy and self.parsed_info is not None:
+            available = {p['name'] for p in self.parsed_info['partitions'] if p['supported']}
+            for radio in self.radios:
+                radio.configure(state='normal' if radio['value'] in available else 'disabled')
+            self.start_button.configure(state='normal' if available else 'disabled')
+
+    def start(self, inspect_only=False):
+        if self.process is not None:
+            return
+        try:
+            url = validate_url(self.url.get())
+            output = None
+            if inspect_only:
+                command = [sys.executable, '-u', str(ROOT / 'extractor.py'), url, '--inspect', '--json-events']
+            else:
+                if not self.output.get().strip():
+                    raise ValueError('请选择输出目录')
+                base = Path(self.output.get()).expanduser().resolve()
+                if base.exists() and not base.is_dir():
+                    raise ValueError('输出位置不是文件夹')
+                partition = self.partition.get()
+                if self.parsed_info is not None and self.parsed_url == url:
+                    if not any(p['name'] == partition and p['supported'] for p in self.parsed_info['partitions']):
+                        raise ValueError('当前固件不支持下载此分区')
+                output = base / f'{datetime.now(CST):%Y%m%d_%H%M%S_%f}_{partition}'
+                command = make_command(url, output, partition, int(self.budget.get()))
+                base.mkdir(parents=True, exist_ok=True)
+            env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
+            self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                            encoding='utf-8', errors='replace', env=env, cwd=ROOT,
+                                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        except (ValueError, OSError) as exc:
+            self.status.set('启动失败')
+            self.result_text.set(str(exc))
+            self.append_log(f'启动失败：{exc}')
+            return
+        self.cancelled, self.result, self.failure = False, None, None
+        self.action = 'inspect' if inspect_only else 'extract'
+        self.task_url = url
+        if output is not None:
+            self.current_output = output
+        self.downloaded.set('0 MB')
+        self.result_text.set(f'输出位置：{output}' if output else '')
+        self.progress.configure(mode='indeterminate', value=0)
+        self.progress.start(12)
+        self.set_busy(True)
+        self.status.set('正在准备…')
+        self.append_log('开始解析直链' if inspect_only else f'开始提取 {partition}，流量上限 {self.budget.get()} MiB')
+        threading.Thread(target=self.read_worker, args=(self.process,), daemon=True).start()
+
+    def read_worker(self, process):
+        try:
+            with process.stdout:
+                for line in process.stdout:
+                    try:
+                        event = json.loads(line)
+                        if not isinstance(event, dict) or 'event' not in event:
+                            raise ValueError('Not an event')
+                    except (ValueError, TypeError):
+                        event = {'event': 'log', 'message': line.rstrip()}
+                    self.events.put(event)
+        except Exception as exc:
+            self.events.put({'event': 'error', 'message': str(exc)})
+        finally:
+            self.events.put({'event': 'exit', 'code': process.wait()})
+
+    def handle_event(self, event):
+        kind = event['event']
+        message = event.get('message', '')
+        if message:
+            self.append_log(message)
+        if kind == 'transfer':
+            self.downloaded.set(f'{event["downloaded"] / 1000000:.1f} MB')
+            self.archive_size.set(f'{event["archive_size"] / 1073741824:.2f} GiB')
+        elif kind in ('phase', 'progress'):
+            self.status.set('正在解析…' if self.action == 'inspect' else '正在保存…' if event.get('value', 0) >= 95 else '正在提取…')
+            if kind == 'progress':
+                self.progress.stop()
+                self.progress.configure(mode='determinate', value=event['value'])
+        elif kind == 'error':
+            self.failure = message
+        elif kind == 'done':
+            self.result = event
+        elif kind == 'parsed' and not self.cancelled:
+            self.result = event
+            self.parsed_info = event
+            self.parsed_url = self.task_url
+            names = [p['name'] for p in event['partitions'] if p['supported']]
+            if self.partition.get() not in names and names:
+                self.partition.set('init_boot' if 'init_boot' in names else names[0])
+            identity = ' · '.join(v for v in (event['brand'], event['model'], event['version']) if v)
+            reason = next((p.get('reason') for p in event['partitions'] if p.get('reason')), '暂无可下载分区')
+            self.info_text.set(identity + ('  |  ' + ' / '.join(names) if names else '  |  ' + reason))
+        elif kind == 'exit':
+            if self.kill_timer:
+                self.root.after_cancel(self.kill_timer)
+                self.kill_timer = None
+            self.progress.stop()
+            self.process = None
+            self.set_busy(False)
+            if self.result and event['code'] == 0 and self.action == 'inspect' and not self.cancelled:
+                available = any(p['supported'] for p in self.result['partitions'])
+                self.status.set('解析完成，选择分区下载' if available else '已解析，未找到可下载的 boot / init_boot')
+                self.progress.configure(mode='determinate', value=100)
+            elif self.result and event['code'] == 0:
+                self.status.set('提取完成')
+                self.progress.configure(mode='determinate', value=100)
+                self.result_text.set(f'文件：{self.result["output"]}')
+                self.append_log(f'SHA-256：{self.result["sha256"]}')
+            elif self.cancelled:
+                self.status.set('已停止')
+                self.result_text.set('')
+                self.append_log('任务已停止。')
+                self.progress.configure(mode='determinate', value=0)
+            else:
+                self.status.set('解析失败' if self.action == 'inspect' else '提取失败')
+                self.result_text.set(friendly_error(self.failure or ''))
+                self.progress.configure(mode='determinate', value=0)
+
+    def poll(self):
+        for _ in range(200):
+            try:
+                self.handle_event(self.events.get_nowait())
+                if self.destroyed:
+                    return
+            except queue.Empty:
+                break
+        if self.root.winfo_exists():
+            self.timer = self.root.after(80, self.poll)
+
+    def cancel(self):
+        process = self.process
+        if process is None or process.poll() is not None:
+            return
+        self.cancelled = True
+        self.status.set('正在停止…')
+        self.cancel_button.configure(state='disabled')
+        process.terminate()
+        def force_stop():
+            if process.poll() is None:
+                process.kill()
+        self.kill_timer = self.root.after(2000, force_stop)
+
+    def open_output(self):
+        path = self.current_output if self.current_output and self.current_output.exists() else Path(self.output.get()).expanduser()
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            if os.name == 'nt':
+                os.startfile(str(path))
+            elif sys.platform == 'darwin':
+                subprocess.Popen(['open', str(path)])
+            else:
+                subprocess.Popen(['xdg-open', str(path)])
+        except OSError as exc:
+            self.append_log(f'打开目录失败：{exc}')
+
+    def on_close(self):
+        if self.process is not None or self.catalog_panel.process is not None:
+            if not messagebox.askyesno('停止任务', '任务仍在运行，停止并退出？', parent=self.root):
+                return
+            self.closing = True
+            self.cancel()
+            self.catalog_panel.cancel()
+            self.root.after(100, self.finish_close)
+        else:
+            self.finish_close()
+
+    def finish_close(self):
+        if self.destroyed:
+            return
+        if self.process is not None or self.catalog_panel.process is not None:
+            self.root.after(100, self.finish_close)
+            return
+        self.catalog_panel.dispose()
+        self.root.after_cancel(self.timer)
+        self.root.update_idletasks()
+        self.destroyed = True
+        self.root.destroy()
+
+
+def main():
+    set_app_id()
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    main()
