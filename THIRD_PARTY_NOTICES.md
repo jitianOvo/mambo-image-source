@@ -8,3 +8,9 @@
 - `zstandard`：通过 `requirements.txt` 安装的第三方依赖，按其自身许可证使用，不在仓库内打包其源码或二进制。
 
 软件从固件目录和提供的下载链接读取内容，不附带厂商 ROM，也不是手机厂商的官方工具。
+
+## 目录适配参考
+
+`brand_catalog.py` 中的紫罗兰公开 API 调用契约、联想 MTM 查询方式和四个 Y700 型号映射，参考 [Smart-Paocai/VioletToolBox](https://github.com/Smart-Paocai/VioletToolBox) 的 `RomDownload.cs`，版本固定为 `3ad0c3177118fe7badce738da041c24552dc2747`。上游采用 GPL-3.0-or-later。本项目以 Python 实现适配，继续以 GPL-3.0-only 发布；未打包上游 EXE，也未复制其旧接口凭据或签名逻辑。
+
+OPUSROM 的机型与版本在运行时从其公开静态目录读取，不在仓库内附带整个目录或网站脚本。相关请求路径和范围见 [目录来源](docs/SOURCES.md)。

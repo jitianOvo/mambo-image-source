@@ -5,8 +5,9 @@
 | 文件 / 目录 | 用途 |
 | --- | --- |
 | `app.py`、`launch.pyw`、`start.bat` | 图形界面和启动入口 |
-| `xiaomi_ui.py`、`xiaomi_worker.py` | 小米目录界面、后台任务 |
+| `xiaomi_ui.py`、`xiaomi_worker.py` | 多品牌目录界面、后台任务，保留原文件名 |
 | `catalog.py`、`presentation.py` | 目录解析、机型分组与搜索 |
+| `brand_catalog.py` | 紫罗兰开放目录、联想 MTM、OPUSROM 公开目录适配 |
 | `cache_store.py` | 有有效期的本地缓存 |
 | `source_health.py`、`downloader.py` | 线路检查、故障冷却和切换 |
 | `direct_links.py`、`extractor.py`、`zstd_codec.py` | 直链处理和分区提取 |
@@ -45,6 +46,14 @@ python extractor.py "完整OTA直链" -p boot -o "outputs/my-phone-boot"
 普通任务复用近期检查，或只检查到第一个可用源；显式复检才检查全部候选。每源最多读取 192 KiB 样本。切源时核对大小和头尾样本，实际分区读取继续检查范围、ETag 和哈希。
 
 默认源顺序来自开发时的小样本检查，不代表所有网络下的速度排名。失败源会按既有规则暂时冷却；「重新检查」可以恢复。
+
+其他品牌通过 `FirmwareCatalog` 分派，不改变小米目录的数据和缓存契约。切换品牌只读取当前品牌机型，选手机后才读取版本，不全量扫描所有机型的固件。OPUSROM 的公开数据按品牌共用一次下载，派生版本缓存沿用该数据的获取时间，避免层层缓存延长有效期。
+
+紫罗兰下载链接和联想当前包在点击时重新获取，不写入六小时目录缓存。选择记录会与当前目录核对，不能让界面传入的型号覆盖来源查询；联想只接受匹配 MTM 的结果，版本变化要求刷新。签名查询串保持原样，中文路径仅做 URL 编码。
+
+下载请求头只接受 `User-Agent` 和 `Referer`，拒绝换行、Cookie、Authorization 等未支持的字段；Referer 去除片段。小样本检查和实际分区请求使用同一组请求头，线路缓存也按请求头隔离。测速可识别 ZIP、GZIP、7z、RAR；这不表示分区提取支持这些所有格式。
+
+OPUSROM 仅解码已观察到的静态 JavaScript JSON 包装，不执行脚本，不实现其登录、人机验证或 `/api/resolve` 流程。对应版本标记 `website_only`，界面禁用分区按钮并提供网站入口。来源和接入边界见 [目录来源](SOURCES.md)。
 
 测试或独立运行时可用以下环境变量隔离状态：
 

@@ -2,6 +2,7 @@
 import hashlib
 import http.client
 import math
+import json
 import re
 import time
 import urllib.request
@@ -17,8 +18,9 @@ TAIL = 64 * 1024
 NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException)
 
 
-def request(url, start, end, etag=None):
-    headers = {'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity', 'User-Agent': 'MamboImageSource/0.4'}
+def request(url, start, end, etag=None, headers=None):
+    headers = {**(headers or {}), 'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity',
+               'User-Agent': (headers or {}).get('User-Agent', 'MamboImageSource/0.8')}
     if etag:
         headers['If-Match'] = etag
     try:
@@ -54,9 +56,9 @@ def read_exact(response, count, received=lambda count: None):
     return b''.join(chunks)
 
 
-def probe(url):
+def probe(url, headers=None):
     start = time.monotonic()
-    with request(url, 0, SAMPLE-1) as response:
+    with request(url, 0, SAMPLE-1, **({'headers':headers} if headers else {})) as response:
         etag = response.headers.get('ETag')
         ranged = response.status == 206
         if ranged:
@@ -69,13 +71,13 @@ def probe(url):
         if size <= 0:
             raise ValueError('缺少文件大小，无法确认链接')
         head = read_exact(response, count)
-    if not (head.startswith(b'PK') or head.startswith(b'\x1f\x8b')):
-        raise ValueError('不是 ZIP/GZIP 固件数据（可能是错误页面）')
+    if not head.startswith((b'PK',b'\x1f\x8b',b'7z\xbc\xaf\x27\x1c',b'Rar!\x1a\x07')):
+        raise ValueError('不是可识别的固件压缩包（可能是错误页面）')
     tail_hash = None
     transferred = len(head)
     if ranged:
         offset = max(0, size-TAIL)
-        with request(url, offset, size-1, etag) as response:
+        with request(url, offset, size-1, etag, **({'headers':headers} if headers else {})) as response:
             _, count = range_response(response, offset, size-1, size)
             tail = read_exact(response, count)
         tail_hash = hashlib.sha256(tail).hexdigest()
@@ -92,14 +94,18 @@ def compatible(a, b):
 
 
 class ProbeCache:
-    def __init__(self, health):
+    def __init__(self, health, headers=None):
         self.health = health
         self.store = TimedCache(health.path.parent / 'probe-cache', clock=health.clock)
+        self.header_key = json.dumps(headers, sort_keys=True) if headers else ''
+
+    def key(self, url):
+        return url + ('\0'+self.header_key if self.header_key else '')
 
     def get(self, url):
         if not self.health.available(url):
             return None
-        entry = self.store.get('probe', url, PROBE_TTL)
+        entry = self.store.get('probe', self.key(url), PROBE_TTL)
         if not entry:
             return None
         data = entry['data']
@@ -119,20 +125,21 @@ class ProbeCache:
             return None
 
     def put(self, result):
-        self.store.put('probe', result['url'], result)
+        self.store.put('probe', self.key(result['url']), result)
 
     def delete(self, url):
-        self.store.delete('probe', url)
+        self.store.delete('probe', self.key(url))
 
 
 class SourceScheduler:
-    def __init__(self, urls, notify=lambda *a, **k: None, require_range=False, health=None):
+    def __init__(self, urls, notify=lambda *a, **k: None, require_range=False, health=None, headers=None):
         self.urls = sorted(dict.fromkeys(urls), key=source_priority)
         if not self.urls:
             raise ValueError('没有可用下载地址')
         self.notify, self.require_range = notify, require_range
         self.health = health if health is not None else SourceHealth(notify=notify)
-        self.probes = ProbeCache(self.health)
+        self.headers = dict(headers or {})
+        self.probes = ProbeCache(self.health, self.headers)
         self.tried = set()
 
     def good(self, result, cached=False):
@@ -176,7 +183,7 @@ class SourceScheduler:
                 result = self.probes.get(url)
                 cached = result is not None
                 if result is None:
-                    result = probe(url)
+                    result = probe(url, self.headers) if self.headers else probe(url)
                 self.validate(result, reference)
                 self.good(result, cached=cached)
                 return result
@@ -189,7 +196,7 @@ class SourceScheduler:
         self.notify('phase', message=f'探测 {len(self.urls)} 条线路（每源最多 192 KiB）')
         results = []
         with ThreadPoolExecutor(max_workers=3) as pool:
-            futures = {pool.submit(probe, url): url for url in self.urls}
+            futures = {(pool.submit(probe,url,self.headers) if self.headers else pool.submit(probe,url)):url for url in self.urls}
             for future in as_completed(futures):
                 url = futures[future]
                 try:
@@ -243,7 +250,9 @@ def pooled_remote_class():
                         errors.append(str(exc))
                         break
                 try:
-                    with request(source['url'], start, start+length-1, source.get('etag')) as response:
+                    headers = self.scheduler.headers if self.scheduler else None
+                    with request(source['url'], start, start+length-1, source.get('etag'),
+                                 **({'headers':headers} if headers else {})) as response:
                         size, count = range_response(response, start, start+length-1, source['size'])
                         if count != length:
                             raise ValueError('提取请求超出文件范围')

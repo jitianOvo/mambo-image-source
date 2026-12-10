@@ -40,6 +40,7 @@ Thumbs.db
 /docs/*
 !/docs/DEVELOPMENT.md
 !/docs/CHANGELOG.md
+!/docs/SOURCES.md
 !/docs/screenshot.png
 
 # Manual local measurement scripts and unused raw captures

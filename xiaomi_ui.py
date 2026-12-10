@@ -7,11 +7,12 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from catalog import Catalog
+from brand_catalog import FirmwareCatalog as Catalog, BRANDS, SOURCES, OPUS_BASE
 from downloader import ProbeCache
 from source_health import SourceHealth, atomic_json
 from app_icons import apply_window_icon
@@ -43,6 +44,7 @@ class XiaomiPanel(ttk.Frame):
         self.firmware_query = tk.StringVar()
         self.model_text = tk.StringVar()
         self.model_title = tk.StringVar(value='选择手机')
+        self.region_text = tk.StringVar(value='国行')
         self.kind = tk.StringVar(value='全部')
         self.partition = tk.StringVar(value='init_boot')
         self.output = tk.StringVar(value=str(ROOT / 'outputs'))
@@ -77,10 +79,10 @@ class XiaomiPanel(ttk.Frame):
         brand_row = ttk.Frame(sidebar)
         brand_row.pack(fill='x')
         self.brand_buttons = []
-        for brand in ('小米', '红米'):
-            button = ttk.Button(brand_row, text=brand, width=12,
-                                command=lambda name=brand: self.brand.set(name))
-            button.pack(side='left', padx=(0, 5))
+        for index, brand in enumerate(BRANDS):
+            button = ttk.Button(brand_row, text=brand, width=7,
+                                command=lambda name=brand: self.select_brand(name))
+            button.grid(row=index//3, column=index%3, sticky='ew', padx=(0, 4), pady=(0, 4))
             self.brand_buttons.append(button)
         ttk.Label(sidebar, text='查找手机', style='Muted.TLabel').pack(anchor='w', pady=(16, 5))
         self.search_entry = ttk.Entry(sidebar, textvariable=self.filter_text, width=25)
@@ -95,7 +97,9 @@ class XiaomiPanel(ttk.Frame):
         self.device_tree.configure(yscrollcommand=scrollbar.set)
         self.device_tree.tag_configure('family', foreground='#748197', font=('Microsoft YaHei UI', 10, 'bold'))
         self.device_tree.bind('<<TreeviewSelect>>', self.device_selected)
-        self.refresh_button = ttk.Button(sidebar, text='更新机型', command=lambda: self.launch('models', {'refresh': True}))
+        self.device_tree.bind('<ButtonRelease-1>', self.load_selected_device)
+        self.device_tree.bind('<Return>', self.load_selected_device)
+        self.refresh_button = ttk.Button(sidebar, text='更新机型', command=lambda: self.load_models(refresh=True))
         self.refresh_button.pack(fill='x', pady=(10, 0))
 
         content = ttk.Frame(layout)
@@ -103,7 +107,7 @@ class XiaomiPanel(ttk.Frame):
         header = ttk.Frame(content)
         header.pack(fill='x')
         ttk.Label(header, textvariable=self.model_title, font=('Microsoft YaHei UI', 19, 'bold')).pack(side='left')
-        ttk.Label(header, text='国行', foreground='#198c80', padding=(10, 3)).pack(side='left', padx=10)
+        ttk.Label(header, textvariable=self.region_text, foreground='#198c80', padding=(10, 3)).pack(side='left', padx=10)
         self.versions_button = ttk.Button(header, text='刷新固件', command=lambda: self.load_releases(refresh=True))
         self.versions_button.pack(side='right')
         search = ttk.Frame(content)
@@ -197,6 +201,31 @@ class XiaomiPanel(ttk.Frame):
         except OSError:
             pass
 
+    def merge_models(self, models, brand):
+        if brand in BRANDS[:2]:
+            self.models = [row for row in self.models if row.get('provider')] + models
+        else:
+            self.models = [row for row in self.models if row.get('brand') != brand] + models
+
+    def load_models(self, refresh=False):
+        self.launch('models', {'refresh': refresh, 'brand': self.brand.get()})
+
+    def select_brand(self, brand):
+        if self.process is not None:
+            return
+        self.filter_text.set('')
+        self.brand.set(brand)
+        saved = self.catalog.peek('models', {'brand': brand})
+        if saved:
+            self.merge_models(saved['data'], brand)
+            self.filter_models()
+            if saved['fresh']:
+                self.status.set('选择手机，查看固件')
+                return
+        if not saved and brand in BRANDS[:2] and any(not row.get('provider') for row in self.models):
+            return
+        self.load_models()
+
     def filter_models(self):
         groups = grouped_models(self.models, self.brand.get(), self.filter_text.get())
         self.filtered_models = [item['model'] for _, items in groups for item in items]
@@ -232,7 +261,7 @@ class XiaomiPanel(ttk.Frame):
                 if labels.count(label) > 1:
                     label += ' · ' + code
                 self.device_tree.insert(parent, 'end', iid='phone:' + code, text=label)
-        for button, brand in zip(self.brand_buttons, ('小米', '红米')):
+        for button, brand in zip(self.brand_buttons, BRANDS):
             button.configure(style='Accent.TButton' if brand == self.brand.get() else 'TButton')
         code = self.selected_code if self.selected_code in self.info_by_code else next(iter(self.info_by_code), None)
         self.choose_model(code)
@@ -252,6 +281,7 @@ class XiaomiPanel(ttk.Frame):
         info = self.info_by_code.get(code)
         self.model_text.set(info['model']['name'] if info else '')
         self.model_title.set(info['label'] if info else '未找到手机')
+        self.region_text.set(SOURCES.get(info['model'].get('provider'),'国行') if info else '')
         if changed:
             self.releases = []
             self.package = None
@@ -276,6 +306,11 @@ class XiaomiPanel(ttk.Frame):
         if not selected or not selected[0].startswith('phone:'):
             return
         if self.choose_model(selected[0][6:]):
+            self.load_releases()
+
+    def load_selected_device(self, event=None):
+        selected = self.device_tree.selection()
+        if selected and selected[0].startswith('phone:') and not self.releases:
             self.load_releases()
 
     def load_releases(self, refresh=False):
@@ -322,7 +357,7 @@ class XiaomiPanel(ttk.Frame):
             if not matches_firmware(release, self.firmware_query.get()):
                 continue
             title = release['version']
-            if release.get('channel') != '稳定版':
+            if release.get('channel') == '开发版/内测版':
                 title += ' · 内测'
             if latest[release['kind']] == index:
                 title += '  最新'
@@ -354,7 +389,12 @@ class XiaomiPanel(ttk.Frame):
         selected = self.selected()
         for button in (self.copy_button, self.probe_button, self.recheck_button):
             button.configure(state='normal' if selected else 'disabled')
-        can_extract = selected and selected['kind'] == 'recovery'
+        website_only = selected and selected.get('website_only')
+        self.copy_button.configure(text='打开网站' if website_only else '复制直链')
+        if website_only:
+            self.probe_button.configure(state='disabled')
+            self.recheck_button.configure(state='disabled')
+        can_extract = selected and selected['kind'] == 'recovery' and not website_only
         self.extract_button.configure(state='normal' if can_extract else 'disabled')
         self.part_combo.configure(state='readonly' if can_extract else 'disabled')
 
@@ -364,7 +404,7 @@ class XiaomiPanel(ttk.Frame):
         if not saved:
             return
         self.handle({'event': 'package', 'data': saved['data']})
-        probes = ProbeCache(SourceHealth())
+        probes = ProbeCache(SourceHealth(), self.package.get('request_headers'))
         for url in self.package['mirrors']:
             result = probes.get(url)
             if result:
@@ -388,6 +428,16 @@ class XiaomiPanel(ttk.Frame):
         if not release:
             self.status.set('请选择固件')
             return
+        if release.get('website_only'):
+            if action == 'link':
+                try:
+                    opened = webbrowser.open(OPUS_BASE + '/')
+                    self.status.set('在网站复制链接后，切换到“直链解析”' if opened else '未能打开浏览器，请手动打开 OPUSROM')
+                except OSError:
+                    self.status.set('未能打开浏览器，请手动打开 OPUSROM')
+            else:
+                self.status.set('此来源需先在网站获取链接，再使用直链解析')
+            return
         if action in ('link', 'probe'):
             self.launch(action, {'release': release})
             return
@@ -401,7 +451,7 @@ class XiaomiPanel(ttk.Frame):
             self.status.set('请选择保存位置')
             return
         partition = self.partition.get()
-        folder = Path(self.output.get()).expanduser().resolve() / release['codename'] / re.sub(r'[^A-Za-z0-9_.-]', '_', release['version']) / release['kind']
+        folder = Path(self.output.get()).expanduser().resolve() / release.get('folder', release['codename']) / re.sub(r'[^A-Za-z0-9_.-]', '_', release['version']) / release['kind']
         folder = folder / f'{partition}_{time.time_ns()}'
         self.current_output = folder
         self.launch(action, {'release': release, 'output': str(folder), 'partition': partition, 'budget': 256})
@@ -471,19 +521,20 @@ class XiaomiPanel(ttk.Frame):
             self.releases = []
             self.tree.delete(*self.tree.get_children())
             self.mirrors.delete(*self.mirrors.get_children())
-            self.models = event['data']
+            self.merge_models(event['data'], event.get('brand') or self.brand.get())
             self.filter_models()
             path = ROOT / 'cache' / 'phones.json'
             try:
-                atomic_json(path, self.models)
+                atomic_json(path, [row for row in self.models if not row.get('provider')])
             except OSError as exc:
                 self.append(str(exc))
             self.status.set('显示已保存机型' if self.using_saved_data else '机型已更新')
         elif kind == 'releases':
             self.show_releases(event['data'])
-            self.status.set('显示已保存固件' if self.using_saved_data or event.get('cache', {}).get('stale') else '请选择固件')
+            self.status.set('显示已保存固件' if self.using_saved_data or event.get('cache', {}).get('stale') else '请选择固件' if self.releases else '此机型暂时没有版本，可稍后刷新')
         elif kind == 'package':
             self.package = event['data']
+            self.filename_text.set(self.package['filename'])
             self.mirrors.delete(*self.mirrors.get_children())
             for index, url in enumerate(self.package['mirrors'], 1):
                 self.mirrors.insert('', 'end', iid=url, values=(f'线路 {index}', '—', '备用'))

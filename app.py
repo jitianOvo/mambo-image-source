@@ -1,4 +1,4 @@
-"""曼波镜像源 0.7.0 — Tkinter desktop entry point."""
+"""曼波镜像源 0.8.0 — Tkinter desktop entry point."""
 import json
 import os
 import queue
@@ -53,8 +53,8 @@ class App:
         self.downloaded = tk.StringVar(value='0 MB')
         self.archive_size = tk.StringVar(value='—')
         self.result_text = tk.StringVar()
-        self.info_text = tk.StringVar(value='小米 · 红米 · 一加 · 真我 · OPPO · vivo · iQOO')
-        root.title('曼波镜像源 · v0.7.0')
+        self.info_text = tk.StringVar(value='小米 · 红米 · 一加 · 真我 · OPPO · 魅族 · vivo · iQOO')
+        root.title('曼波镜像源 · v0.8.0')
         apply_window_icon(root)
         root.geometry('1180x800')
         root.minsize(1080, 740)
@@ -99,7 +99,7 @@ class App:
         titles = tk.Frame(hero, bg='#13233d')
         titles.pack(side='left', pady=14)
         tk.Label(titles, text='曼波镜像源', font=('Microsoft YaHei UI', 23, 'bold'), fg='white', bg='#13233d').pack(anchor='w')
-        tk.Label(hero, text='0.7.0', font=('Segoe UI', 11), fg='#90a7c8', bg='#13233d').pack(side='right', padx=28)
+        tk.Label(hero, text='0.8.0', font=('Segoe UI', 11), fg='#90a7c8', bg='#13233d').pack(side='right', padx=28)
 
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill='both', expand=True)
@@ -159,7 +159,7 @@ class App:
     def link_changed(self, *_):
         self.parsed_info = None
         self.parsed_url = None
-        self.info_text.set('小米 · 红米 · 一加 · 真我 · OPPO · vivo · iQOO')
+        self.info_text.set('小米 · 红米 · 一加 · 真我 · OPPO · 魅族 · vivo · iQOO')
         if self.process is None:
             self.set_busy(False)
 

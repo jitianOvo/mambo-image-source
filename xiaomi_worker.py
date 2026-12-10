@@ -3,7 +3,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from catalog import Catalog
+from brand_catalog import FirmwareCatalog as Catalog
 from downloader import SourceScheduler, pooled_remote_class
 from extractor import extract
 
@@ -17,8 +17,8 @@ def run(action, data, emit=emit):
         raise ValueError('不支持的任务')
     catalog = Catalog(notify=emit)
     if action == 'models':
-        result = catalog.models(data.get('refresh', False))
-        emit('models', data=result, cache=catalog.last_status)
+        result = catalog.models(data.get('refresh', False), brand=data.get('brand'))
+        emit('models', data=result, cache=catalog.last_status, brand=data.get('brand'))
     elif action == 'releases':
         result = catalog.releases(data['model'], data.get('refresh', False))
         emit('releases', data=result, cache=catalog.last_status)
@@ -29,7 +29,8 @@ def run(action, data, emit=emit):
             return
         if action == 'extract' and package['kind'] != 'recovery':
             raise ValueError('线刷包仅支持复制直链；下载分区请选择卡刷包')
-        scheduler = SourceScheduler(package['mirrors'], emit, require_range=action == 'extract')
+        scheduler = SourceScheduler(package['mirrors'], emit, require_range=action == 'extract',
+                                    headers=package.get('request_headers'))
         if action == 'probe':
             emit('ranked', data=scheduler.recheck())
             return
@@ -46,7 +47,7 @@ def run(action, data, emit=emit):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='曼波镜像源 · 小米国行目录与下载任务')
+    parser = argparse.ArgumentParser(description='曼波镜像源 · 固件目录与下载任务')
     parser.add_argument('action', choices=['models', 'releases', 'package', 'probe', 'link', 'extract'])
     parser.add_argument('--input', required=True, help='JSON task file')
     args = parser.parse_args()
