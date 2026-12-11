@@ -64,7 +64,7 @@ def firmware_identity(metadata):
     build = values.get('post-build', '').split('/')
     brand = {'oneplus': '一加', 'realme': '真我', 'oppo': 'OPPO',
              'vivo': 'vivo / iQOO', 'iqoo': 'iQOO',
-             'xiaomi': '小米', 'redmi': '红米'}.get(build[0].casefold(), '未知品牌')
+             'xiaomi': '小米', 'redmi': '红米', 'redmagic': '红魔', 'nubia': '努比亚 / 红魔'}.get(build[0].casefold(), '未知品牌')
     model = values.get('product_name') or values.get('hardware-device') or (build[1] if len(build) > 1 else '') or values.get('pre-device', '')
     version = values.get('version_name_show') or values.get('version_name') or values.get('ota_version') or values.get('post-version') or values.get('post-build-incremental', '')
     clean = lambda s: ''.join(c for c in s if c.isprintable())[:180]

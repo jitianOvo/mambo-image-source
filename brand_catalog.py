@@ -19,7 +19,8 @@ from cache_store import CATALOG_TTL, TimedCache
 from catalog import Catalog
 from direct_links import normalize_url
 
-BRANDS = ('小米', '红米', '一加', 'OPPO', '真我', '魅族', '联想', 'vivo', 'iQOO')
+BRANDS = ('小米', '红米', '一加', 'OPPO', '真我', '魅族', '红魔', '联想', 'vivo', 'iQOO')
+CATALOG_NOTICES = {'红魔': '暂无已核实的国行固件目录，可使用已有国行直链。'}
 VIOLET_BRANDS = {'一加': 'OnePlus', 'OPPO': 'OPPO', '真我': 'Realme', '魅族': '魅族'}
 VIOLET_BASE = 'https://violettool.top/rom-api'
 OPUS_BASE = 'https://opusrom.top'
@@ -138,6 +139,9 @@ class BrandCatalog:
         return item['brand'] + '/' + item['codename']
 
     def peek(self, kind, item, stale=True):
+        brand = item if isinstance(item,str) else item.get('brand') if isinstance(item,dict) else None
+        if brand in CATALOG_NOTICES:
+            return None  # Never show an older overseas/mislabelled cache for a China-only entry.
         if kind not in ('models', 'releases'):
             return None  # Expiring direct links are intentionally not persisted here.
         entry = self.cache.get('brand-'+kind, self._cache_key(kind, item), CATALOG_TTL, stale=stale)
@@ -215,6 +219,9 @@ class BrandCatalog:
                     **extra)
 
     def models(self, brand, refresh=False):
+        if brand in CATALOG_NOTICES:
+            self.last_status = {'available': False, 'message': CATALOG_NOTICES[brand]}
+            return []
         if brand not in BRANDS[2:]:
             raise ValueError('不支持的品牌')
         def build():

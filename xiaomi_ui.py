@@ -12,7 +12,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from brand_catalog import FirmwareCatalog as Catalog, BRANDS, SOURCES, OPUS_BASE
+from brand_catalog import FirmwareCatalog as Catalog, BRANDS, SOURCES, OPUS_BASE, CATALOG_NOTICES
 from downloader import ProbeCache
 from source_health import SourceHealth, atomic_json
 from app_icons import apply_window_icon
@@ -81,19 +81,21 @@ class XiaomiPanel(ttk.Frame):
         self.timer = self.after(80, self.poll)
 
     def _build(self):
+        self.brand_bar = ttk.Frame(self)
+        self.brand_bar.pack(fill='x', pady=(0, 14))
+        self.brand_buttons = []
+        self.brand_columns = None
+        for brand in BRANDS:
+            button = ttk.Button(self.brand_bar, text=brand, width=6,
+                                command=lambda name=brand: self.select_brand(name))
+            self.brand_buttons.append(button)
+        self.brand_bar.bind('<Configure>', self.arrange_brands)
+        self.arrange_brands()
         layout = ttk.Frame(self)
         layout.pack(fill='both', expand=True)
         sidebar = ttk.Frame(layout, padding=(0, 0, 18, 0))
         sidebar.pack(side='left', fill='y')
-        brand_row = ttk.Frame(sidebar)
-        brand_row.pack(fill='x')
-        self.brand_buttons = []
-        for index, brand in enumerate(BRANDS):
-            button = ttk.Button(brand_row, text=brand, width=7,
-                                command=lambda name=brand: self.select_brand(name))
-            button.grid(row=index//3, column=index%3, sticky='ew', padx=(0, 4), pady=(0, 4))
-            self.brand_buttons.append(button)
-        ttk.Label(sidebar, text='查找手机', style='Muted.TLabel').pack(anchor='w', pady=(16, 5))
+        ttk.Label(sidebar, text='查找手机', style='Muted.TLabel').pack(anchor='w', pady=(0, 5))
         self.search_entry = ttk.Entry(sidebar, textvariable=self.filter_text, width=25)
         self.search_entry.pack(fill='x', pady=(0, 10))
         devices = ttk.Frame(sidebar)
@@ -201,6 +203,19 @@ class XiaomiPanel(ttk.Frame):
                          self.part_combo, self.extract_button, self.output_entry, self.browse_button, *self.brand_buttons]
         self.update_actions()
 
+    def arrange_brands(self, event=None):
+        width = event.width if event else self.brand_bar.winfo_width()
+        minimum = max(button.winfo_reqwidth() for button in self.brand_buttons) + 8
+        columns = len(self.brand_buttons) if width >= minimum*len(self.brand_buttons) else 5
+        if columns == self.brand_columns:
+            return
+        self.brand_columns = columns
+        for column in range(len(self.brand_buttons)):
+            self.brand_bar.columnconfigure(column, weight=1 if column < columns else 0,
+                                           uniform='brands' if column < columns else '')
+        for index, button in enumerate(self.brand_buttons):
+            button.grid(row=index//columns, column=index%columns, sticky='ew', padx=4, pady=3)
+
     def append(self, text):
         # Raw diagnostics belong in a local file, not on the user-facing screen.
         try:
@@ -220,11 +235,18 @@ class XiaomiPanel(ttk.Frame):
             self.models = [row for row in self.models if row.get('brand') != brand] + models
 
     def load_models(self, refresh=False):
+        if self.brand.get() in CATALOG_NOTICES:
+            self.merge_models([], self.brand.get())
+            self.filter_models()
+            return
         self.launch('models', {'refresh': refresh, 'brand': self.brand.get()})
 
     def select_brand(self, brand):
         if self.process is not None:
             return
+        if self.brand.get() in CATALOG_NOTICES and brand not in CATALOG_NOTICES:
+            self.download_summary.set('准备就绪')
+            self.empty_label.configure(text='')
         self.filter_text.set('')
         self.brand.set(brand)
         saved = self.catalog.peek('models', {'brand': brand})
@@ -239,6 +261,8 @@ class XiaomiPanel(ttk.Frame):
         self.load_models()
 
     def filter_models(self):
+        if self.brand.get() in CATALOG_NOTICES:
+            self.models = [model for model in self.models if model.get('brand') != self.brand.get()]
         groups = grouped_models(self.models, self.brand.get(), self.filter_text.get())
         self.filtered_models = [item['model'] for _, items in groups for item in items]
         def descendants(parent=''):
@@ -288,7 +312,7 @@ class XiaomiPanel(ttk.Frame):
             self.device_tree.see('phone:' + self.selected_code)
 
     def choose_model(self, code):
-        changed = code != self.selected_code
+        changed = code != self.selected_code or self.brand.get() in CATALOG_NOTICES
         self.selected_code = code
         info = self.info_by_code.get(code)
         self.model_text.set(info['model']['name'] if info else '')
@@ -309,6 +333,12 @@ class XiaomiPanel(ttk.Frame):
                 self.show_releases(saved['data'])
                 self.status.set('请选择固件' if saved['fresh'] else '显示已保存固件')
         self.update_actions()
+        if self.brand.get() in CATALOG_NOTICES:
+            self.model_title.set('红魔')
+            self.region_text.set('仅限国行')
+            self.status.set(CATALOG_NOTICES[self.brand.get()])
+            self.empty_label.configure(text='不使用海外包替代')
+            self.download_summary.set('在“直链解析”中粘贴已确认的国行链接')
         return changed
 
     def device_selected(self, event=None):
@@ -354,6 +384,8 @@ class XiaomiPanel(ttk.Frame):
                     break
 
     def render_releases(self):
+        if self.brand.get() in CATALOG_NOTICES:
+            self.releases = []
         selected = self.tree.selection()
         previous = selected[0] if selected else None
         self.tree.delete(*self.tree.get_children())
@@ -398,7 +430,7 @@ class XiaomiPanel(ttk.Frame):
     def update_actions(self):
         if self.process is not None:
             return
-        selected = self.selected()
+        selected = None if self.brand.get() in CATALOG_NOTICES else self.selected()
         for button in (self.copy_button, self.probe_button, self.recheck_button):
             button.configure(state='normal' if selected else 'disabled')
         website_only = selected and selected.get('website_only')
@@ -442,6 +474,9 @@ class XiaomiPanel(ttk.Frame):
 
     def selected_task(self, action):
         if self.process is not None:
+            return
+        if self.brand.get() in CATALOG_NOTICES:
+            self.status.set(CATALOG_NOTICES[self.brand.get()])
             return
         release = self.selected()
         if not release:
