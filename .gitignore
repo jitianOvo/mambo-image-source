@@ -48,6 +48,7 @@ Thumbs.db
 !/docs/SOURCES.md
 !/docs/FIRMWARE_LINK_REPORT.md
 !/docs/screenshot.png
+!/docs/update-announcement.png
 
 # Manual local measurement scripts and unused raw captures
 /tests/check_*.py

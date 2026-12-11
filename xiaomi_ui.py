@@ -12,7 +12,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from brand_catalog import FirmwareCatalog as Catalog, BRANDS, SOURCES, OPUS_BASE, CATALOG_NOTICES
+from brand_catalog import FirmwareCatalog as Catalog, BRANDS, SOURCES, OPUS_BASE
 from downloader import ProbeCache
 from source_health import SourceHealth, atomic_json
 from app_icons import apply_window_icon
@@ -235,18 +235,11 @@ class XiaomiPanel(ttk.Frame):
             self.models = [row for row in self.models if row.get('brand') != brand] + models
 
     def load_models(self, refresh=False):
-        if self.brand.get() in CATALOG_NOTICES:
-            self.merge_models([], self.brand.get())
-            self.filter_models()
-            return
         self.launch('models', {'refresh': refresh, 'brand': self.brand.get()})
 
     def select_brand(self, brand):
         if self.process is not None:
             return
-        if self.brand.get() in CATALOG_NOTICES and brand not in CATALOG_NOTICES:
-            self.download_summary.set('准备就绪')
-            self.empty_label.configure(text='')
         self.filter_text.set('')
         self.brand.set(brand)
         saved = self.catalog.peek('models', {'brand': brand})
@@ -261,8 +254,6 @@ class XiaomiPanel(ttk.Frame):
         self.load_models()
 
     def filter_models(self):
-        if self.brand.get() in CATALOG_NOTICES:
-            self.models = [model for model in self.models if model.get('brand') != self.brand.get()]
         groups = grouped_models(self.models, self.brand.get(), self.filter_text.get())
         self.filtered_models = [item['model'] for _, items in groups for item in items]
         def descendants(parent=''):
@@ -312,7 +303,7 @@ class XiaomiPanel(ttk.Frame):
             self.device_tree.see('phone:' + self.selected_code)
 
     def choose_model(self, code):
-        changed = code != self.selected_code or self.brand.get() in CATALOG_NOTICES
+        changed = code != self.selected_code
         self.selected_code = code
         info = self.info_by_code.get(code)
         self.model_text.set(info['model']['name'] if info else '')
@@ -333,12 +324,6 @@ class XiaomiPanel(ttk.Frame):
                 self.show_releases(saved['data'])
                 self.status.set('请选择固件' if saved['fresh'] else '显示已保存固件')
         self.update_actions()
-        if self.brand.get() in CATALOG_NOTICES:
-            self.model_title.set('红魔')
-            self.region_text.set('仅限国行')
-            self.status.set(CATALOG_NOTICES[self.brand.get()])
-            self.empty_label.configure(text='不使用海外包替代')
-            self.download_summary.set('在“直链解析”中粘贴已确认的国行链接')
         return changed
 
     def device_selected(self, event=None):
@@ -384,8 +369,6 @@ class XiaomiPanel(ttk.Frame):
                     break
 
     def render_releases(self):
-        if self.brand.get() in CATALOG_NOTICES:
-            self.releases = []
         selected = self.tree.selection()
         previous = selected[0] if selected else None
         self.tree.delete(*self.tree.get_children())
@@ -426,11 +409,16 @@ class XiaomiPanel(ttk.Frame):
             self.filename_text.set(selected['filename'] if selected else '')
             self.restore_routes(selected)
             self.update_actions()
+            hint='在网站获取链接后，切换到“直链解析”下载分区'
+            if selected and selected.get('website_only'):
+                self.download_summary.set(hint)
+            elif self.download_summary.get()==hint:
+                self.download_summary.set('准备就绪')
 
     def update_actions(self):
         if self.process is not None:
             return
-        selected = None if self.brand.get() in CATALOG_NOTICES else self.selected()
+        selected = self.selected()
         for button in (self.copy_button, self.probe_button, self.recheck_button):
             button.configure(state='normal' if selected else 'disabled')
         website_only = selected and selected.get('website_only')
@@ -474,9 +462,6 @@ class XiaomiPanel(ttk.Frame):
 
     def selected_task(self, action):
         if self.process is not None:
-            return
-        if self.brand.get() in CATALOG_NOTICES:
-            self.status.set(CATALOG_NOTICES[self.brand.get()])
             return
         release = self.selected()
         if not release:

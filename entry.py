@@ -55,6 +55,12 @@ def run():
         from aria_engine import engine_path
         root=tk.Tk();root.withdraw();app=App(root);root.update()
         result={'version':VERSION,'title':root.title(),'aria2':bool(engine_path()),'frozen':bool(getattr(sys,'frozen',False))}
+        from release_notes import bundled_notes
+        result['bundled_notes']=bundled_notes()
+        app.services.show_version_notes(True)
+        app.services.ack_button.invoke()
+        app.services.show_version_notes()
+        result['announcement_acknowledged']=app.services.welcome is None and app.services.preferences.get('acknowledged_version')==VERSION
         app.on_close();Path(args[1]).write_text(json.dumps(result),encoding='utf-8');return 0
     from app import main
     if args:

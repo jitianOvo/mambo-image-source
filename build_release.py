@@ -71,6 +71,7 @@ def main():
          '--distpath',str(release),'--workpath',str(work/'pyinstaller'),'--specpath',str(work),
          '--collect-all','sv_ttk','--collect-all','zstandard',
          '--add-data',str(ROOT/'assets')+';assets',
+         '--add-data',str(ROOT/'docs/CHANGELOG.md')+';docs',
          '--add-data',str(ROOT/'LICENSE')+';.',
          '--add-data',str(ROOT/'THIRD_PARTY_NOTICES.md')+';.',
          '--add-data',str(licenses)+';third-party-licenses',

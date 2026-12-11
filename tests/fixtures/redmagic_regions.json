@@ -1,0 +1,312 @@
+[
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 9S Pro",
+    "region": "国行",
+    "series": "Pro",
+    "versions": [
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 9S Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V9",
+        "extra": {
+          "query_model": "NX769S"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX769S",
+        "osFamily": "V9",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V9.5.08 · Europe",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2024-08-15",
+        "resolved": true,
+        "romName": "V9.5.08 · Europe",
+        "source": "API",
+        "version": "V9.5.08 · Europe"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 9S Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V9",
+        "extra": {
+          "query_model": "NX769S"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX769S",
+        "osFamily": "V9",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V9.5.10 · North America, Asia, and Other Regions",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2024-08-15",
+        "resolved": true,
+        "romName": "V9.5.10 · North America, Asia, and Other Regions",
+        "source": "API",
+        "version": "V9.5.10 · North America, Asia, and Other Regions"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 9S Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V9",
+        "extra": {
+          "query_model": "NX769S"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX769S",
+        "osFamily": "V9",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V9.5.12 · North America, Asia, and Other Regions",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2024-08-23",
+        "resolved": true,
+        "romName": "V9.5.12 · North America, Asia, and Other Regions",
+        "source": "API",
+        "version": "V9.5.12 · North America, Asia, and Other Regions"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 9S Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V9",
+        "extra": {
+          "query_model": "NX769S"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX769S",
+        "osFamily": "V9",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V9.5.11 · Europe",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2024-09-06",
+        "resolved": true,
+        "romName": "V9.5.11 · Europe",
+        "source": "API",
+        "version": "V9.5.11 · Europe"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 9S Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V9",
+        "extra": {
+          "query_model": "NX769S"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX769S",
+        "osFamily": "V9",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V9.5.14 · Europe",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2024-12-30",
+        "resolved": true,
+        "romName": "V9.5.14 · Europe",
+        "source": "API",
+        "version": "V9.5.14 · Europe"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 9S Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V9",
+        "extra": {
+          "query_model": "NX769S"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX769S",
+        "osFamily": "V9",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V9.5.15 · North America, Asia, and Other Regions",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2025-01-05",
+        "resolved": true,
+        "romName": "V9.5.15 · North America, Asia, and Other Regions",
+        "source": "API",
+        "version": "V9.5.15 · North America, Asia, and Other Regions"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 9S Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V9",
+        "extra": {
+          "query_model": "NX769S"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX769S",
+        "osFamily": "V9",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V9.5.23 · China",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2025-02-10",
+        "resolved": true,
+        "romName": "V9.5.23 · China",
+        "source": "API",
+        "version": "V9.5.23 · China"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 11 Pro",
+    "region": "国行",
+    "series": "Pro",
+    "versions": [
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 11 Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V11",
+        "extra": {
+          "query_model": "NX809J"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX809J",
+        "osFamily": "V11",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V11.0.16MR1 · Europe",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2026-03-06",
+        "resolved": true,
+        "romName": "V11.0.16MR1 · Europe",
+        "source": "API",
+        "version": "V11.0.16MR1 · Europe"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 11 Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V11",
+        "extra": {
+          "query_model": "NX809J"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX809J",
+        "osFamily": "V11",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V11.0.16MR1 · North America, Asia, and Other Regions",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2026-03-05",
+        "resolved": true,
+        "romName": "V11.0.16MR1 · North America, Asia, and Other Regions",
+        "source": "API",
+        "version": "V11.0.16MR1 · North America, Asia, and Other Regions"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 11 Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V11",
+        "extra": {
+          "query_model": "NX809J"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX809J",
+        "osFamily": "V11",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V11.0.16MR3 · North America, Asia, and Other Regions",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2026-03-05",
+        "resolved": true,
+        "romName": "V11.0.16MR3 · North America, Asia, and Other Regions",
+        "source": "API",
+        "version": "V11.0.16MR3 · North America, Asia, and Other Regions"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 11 Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V11",
+        "extra": {
+          "query_model": "NX809J"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX809J",
+        "osFamily": "V11",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V11.0.19MR2 · North America, Asia, and Other Regions",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2026-07-02",
+        "resolved": true,
+        "romName": "V11.0.19MR2 · North America, Asia, and Other Regions",
+        "source": "API",
+        "version": "V11.0.19MR2 · North America, Asia, and Other Regions"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 11 Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V11",
+        "extra": {
+          "query_model": "NX809J"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX809J",
+        "osFamily": "V11",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V11.0.19 · Europe",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2026-07-02",
+        "resolved": true,
+        "romName": "V11.0.19 · Europe",
+        "source": "API",
+        "version": "V11.0.19 · Europe"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 11 Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V11",
+        "extra": {
+          "query_model": "NX809J"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX809J",
+        "osFamily": "V11",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V11.0.15MR3 · China",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2026-03-06",
+        "resolved": true,
+        "romName": "V11.0.15MR3 · China",
+        "source": "API",
+        "version": "V11.0.15MR3 · China"
+      },
+      {
+        "apiBrand": "redmagic",
+        "apiDevice": "REDMAGIC 11 Pro",
+        "apiFlash": "完整包",
+        "apiMajor": "V11",
+        "extra": {
+          "query_model": "NX809J"
+        },
+        "flashType": "卡刷包",
+        "needsResolve": true,
+        "oplusModel": "NX809J",
+        "osFamily": "V11",
+        "recoveryApiFlash": "完整包",
+        "recoveryApiVersion": "V11.0.16MR3 · Europe",
+        "recoveryFlash": "卡刷包",
+        "releaseDate": "2026-03-21",
+        "resolved": true,
+        "romName": "V11.0.16MR3 · Europe",
+        "source": "API",
+        "version": "V11.0.16MR3 · Europe"
+      }
+    ]
+  }
+]

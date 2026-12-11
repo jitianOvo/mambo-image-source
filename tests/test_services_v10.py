@@ -24,10 +24,10 @@ class ServicesUiTests(unittest.TestCase):
         self.root.deiconify()
         self.assertIn(AUTHOR_LINE,self.labels(self.root))
         self.services.show_about(True);self.root.update()
-        w=self.services.welcome;self.assertIn('复制作者 QQ',self.labels(w))
+        w=self.services.welcome;self.assertIn('我知道了',self.labels(w))
         self.assert_controls_visible(w)
         self.root.tk.call(w.protocol('WM_DELETE_WINDOW'))
-        self.assertTrue(self.services.preferences.get('welcome_hidden'));self.assertIsNone(self.services.welcome)
+        self.assertEqual(self.services.preferences.get('acknowledged_version'),VERSION);self.assertIsNone(self.services.welcome)
         self.services.show_about();self.assertIsNotNone(self.services.welcome)
     def test_busy_does_not_show_automatic_update(self):
         self.app.process=object()

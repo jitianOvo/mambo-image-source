@@ -23,6 +23,7 @@ def main():
         run('--smoke-test',base/'smoke.json')
         smoke=json.loads((base/'smoke.json').read_text(encoding='utf-8'))
         assert smoke['frozen'] and smoke['aria2'],smoke
+        assert smoke['announcement_acknowledged'] and '未附带' not in smoke['bundled_notes'] and smoke['bundled_notes'],smoke
         (base/'task.json').write_text(json.dumps({'brand':'联想'},ensure_ascii=False),encoding='utf-8')
         events=run('--worker-xiaomi_worker','models','--input',base/'task.json')
         assert len(next(e['data'] for e in events if e['event']=='models'))==4
@@ -39,7 +40,7 @@ def main():
                 folders.append(output.parent)
         finally:server.shutdown();server.server_close()
         assert folders[0]==folders[1] and folders[0].parent==base/'outputs'
-    print('PASS: standalone Tk, UTF-8 workers, 4 catalog models, bundled aria2, boot/init_boot hashes, one output folder')
+    print('PASS: standalone Tk, bundled notes, one-time acknowledgement, UTF-8 workers, 4 catalog models, bundled aria2, boot/init_boot hashes, one output folder')
 
 
 if __name__=='__main__':main()

@@ -1,5 +1,5 @@
 """Public identity. Private release-signing keys must never be bundled."""
-VERSION='1.0.1'
+VERSION='1.0.2'
 NAME='曼波镜像源'
 AUTHOR='jitian'
 QQ='2097004227'

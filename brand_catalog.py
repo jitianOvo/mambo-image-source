@@ -20,11 +20,10 @@ from catalog import Catalog
 from direct_links import normalize_url
 
 BRANDS = ('小米', '红米', '一加', 'OPPO', '真我', '魅族', '红魔', '联想', 'vivo', 'iQOO')
-CATALOG_NOTICES = {'红魔': '暂无已核实的国行固件目录，可使用已有国行直链。'}
 VIOLET_BRANDS = {'一加': 'OnePlus', 'OPPO': 'OPPO', '真我': 'Realme', '魅族': '魅族'}
 VIOLET_BASE = 'https://violettool.top/rom-api'
 OPUS_BASE = 'https://opusrom.top'
-OPUS_FILES = {'vivo': 'roms_vivo.js', 'iQOO': 'roms_iqoo.js'}
+OPUS_FILES = {'vivo': 'roms_vivo.js', 'iQOO': 'roms_iqoo.js', '红魔': 'roms_redmagic.js'}
 LENOVO_URL = 'https://ptstpd.lenovo.com.cn/home/ConfigurationQuery/getPadFlashingMachine'
 LENOVO_MODELS = (
     ('联想 Y700 二代', 'ZACW0006CN'), ('联想 Y700 三代', 'ZAEF0029CN'),
@@ -50,6 +49,8 @@ def device_label(raw, brand):
     elif brand == '真我':
         text = re.sub(r'^(?:真我\s*)?(?:Realme\s*)?', '', text, flags=re.I)
         text = '真我 ' + text
+    elif brand == '红魔':
+        text = re.sub(r'^(?:REDMAGIC|红魔)\s*', '红魔 ', text, flags=re.I)
     elif not text.casefold().startswith(brand.casefold()):
         text = brand + ' ' + text
     return re.sub(r'\s+', ' ', text).strip()
@@ -135,13 +136,10 @@ class BrandCatalog:
     def _cache_key(self, kind, item):
         if kind == 'models':
             brand = item if isinstance(item, str) else item['brand']
-            return brand
-        return item['brand'] + '/' + item['codename']
+            return brand + ('/china-v2' if brand == '红魔' else '')
+        return item['brand'] + '/' + item['codename'] + ('/china-v2' if item['brand'] == '红魔' else '')
 
     def peek(self, kind, item, stale=True):
-        brand = item if isinstance(item,str) else item.get('brand') if isinstance(item,dict) else None
-        if brand in CATALOG_NOTICES:
-            return None  # Never show an older overseas/mislabelled cache for a China-only entry.
         if kind not in ('models', 'releases'):
             return None  # Expiring direct links are intentionally not persisted here.
         entry = self.cache.get('brand-'+kind, self._cache_key(kind, item), CATALOG_TTL, stale=stale)
@@ -173,6 +171,9 @@ class BrandCatalog:
                     return None
                 elif expected == 'opusrom' and row.get('website_only') is not True:
                     return None
+            if brand == '红魔' and (row.get('region_policy') != 'version-china-v2' or
+                    (kind == 'releases' and not self.redmagic_china({'version': row['version']}))):
+                return None
             if kind == 'releases' and row['codename'] != item['codename']:
                 return None
             if kind == 'releases':
@@ -219,9 +220,6 @@ class BrandCatalog:
                     **extra)
 
     def models(self, brand, refresh=False):
-        if brand in CATALOG_NOTICES:
-            self.last_status = {'available': False, 'message': CATALOG_NOTICES[brand]}
-            return []
         if brand not in BRANDS[2:]:
             raise ValueError('不支持的品牌')
         def build():
@@ -248,6 +246,19 @@ class BrandCatalog:
             if brand == '联想':
                 return [self.model(brand,name,'Y700 系列','lenovo',mtm=mtm,generation=i+2)
                         for i,(name,mtm) in enumerate(LENOVO_MODELS)]
+            if brand == '红魔':
+                rows, stamp = self.opus_rows(brand, refresh)
+                grouped = {}
+                for row in rows:
+                    if not isinstance(row,dict) or row.get('brand') != brand or not isinstance(row.get('deviceName'),str):
+                        continue
+                    versions = self.opus_versions(row)
+                    if not any(self.redmagic_china(v) for v in versions):
+                        continue
+                    label = device_label(row['deviceName'],brand)
+                    grouped.setdefault(device_key(label),self.model(brand,label,'Pro 系列' if 'pro' in label.lower() else '其他系列',
+                        'opusrom',website_only=True,region_policy='version-china-v2'))
+                return list(grouped.values()), stamp
             summary = public_script_json(self.request(OPUS_BASE+'/data/summary.js',script=True),summary=True)
             devices = summary.get('devices')
             if not isinstance(devices,list) or len(devices)>10000:
@@ -263,6 +274,33 @@ class BrandCatalog:
                                                     website_only=True))
             return list(grouped.values())
         return self.cached('models',brand,refresh,build)
+
+    @staticmethod
+    def redmagic_china(version):
+        # Row-level "国行" is unreliable on this feed. Require explicit version-level China.
+        fields = [version.get(k,'') for k in ('version','romName','recoveryApiVersion','region')]
+        text = ' '.join(v for v in fields if isinstance(v,str))
+        overseas = r'Europe|America|Other\s+Regions|Asia|Global|International|\b(?:EEA|EU|GB|IN)\b|海外|国际|欧洲|北美|印度|台湾|香港'
+        return bool(re.search(r'\bChina\b|\bCN\b|中国大陆|国行',text,re.I)) and not re.search(overseas,text,re.I)
+
+    @staticmethod
+    def opus_versions(row):
+        versions = row.get('versions',[])
+        if not isinstance(versions,list) or len(versions)>10000 or any(not isinstance(v,dict) or not isinstance(v.get('version'),str) for v in versions):
+            raise ValueError('公开版本目录格式异常')
+        return versions
+
+    def opus_rows(self, brand, refresh=False):
+        key='opus-data-'+brand
+        snapshot=self.cache.get('public-brand',key,CATALOG_TTL)
+        if snapshot and isinstance(snapshot['data'],list) and not refresh:
+            return snapshot['data'],snapshot['fetched_at']
+        rows=public_script_json(self.request(OPUS_BASE+'/data/'+OPUS_FILES[brand],script=True))
+        if len(rows)>10000:raise ValueError('公开版本目录过大')
+        stamp=time.time()
+        try:self.cache.put('public-brand',key,rows,fetched_at=stamp)
+        except OSError as exc:self.notify('log',message=f'目录缓存未能保存：{exc}')
+        return rows,stamp
 
     @staticmethod
     def domestic(row):
@@ -316,29 +354,16 @@ class BrandCatalog:
                 release['filename']=row['server_version_name']
                 items.append(release)
             else:
-                key='opus-data-'+matched['brand']
-                snapshot=self.cache.get('public-brand',key,CATALOG_TTL)
-                if snapshot and isinstance(snapshot['data'],list) and not refresh:
-                    rows=snapshot['data']
-                    stamp=snapshot['fetched_at']
-                else:
-                    rows=public_script_json(self.request(OPUS_BASE+'/data/'+OPUS_FILES[matched['brand']],script=True))
-                    try:self.cache.put('public-brand',key,rows)
-                    except OSError as exc:self.notify('log',message=f'目录缓存未能保存：{exc}')
-                if len(rows)>10000:
-                    raise ValueError('公开版本目录过大')
+                rows,stamp=self.opus_rows(matched['brand'],refresh)
                 for row in rows:
-                    if (not isinstance(row,dict) or row.get('brand')!=matched['brand'] or not self.domestic(row)
+                    if (not isinstance(row,dict) or row.get('brand')!=matched['brand'] or (matched['brand'] != '红魔' and not self.domestic(row))
                             or device_key(device_label(str(row.get('deviceName','')),matched['brand']))!=device_key(matched['name'])):
                         continue
-                    versions=row.get('versions',[])
-                    if not isinstance(versions,list) or len(versions)>10000:
-                        raise ValueError('公开版本目录格式异常')
-                    for version in versions:
-                        if not isinstance(version,dict) or not isinstance(version.get('version'),str):
-                            raise ValueError('公开版本信息不完整')
+                    for version in self.opus_versions(row):
+                        if matched['brand'] == '红魔' and not self.redmagic_china(version):continue
                         raw=version['version']
                         r=self.release(matched,raw,raw,website_only=True)
+                        if matched['brand'] == '红魔':r['region_policy']='version-china-v2'
                         r.update(date=str(version.get('releaseDate') or '—'),android=str(version.get('androidVersion') or '—'))
                         items.append(r)
             unique={}

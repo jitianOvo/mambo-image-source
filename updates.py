@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,6 +20,7 @@ from app_info import VERSION, REPOSITORY, REPOSITORY_URL, EXE_ASSET
 from release_trust import PUBLIC_KEY_HEX
 from runtime_paths import DATA_DIR
 from source_health import atomic_json
+from release_notes import plain_notes
 
 MAX_EXE=300*1048576
 UPDATES_DIR=DATA_DIR/'updates'
@@ -43,7 +45,7 @@ class Preferences:
         self.lock=threading.RLock()
         self.data={}
         try:
-            if self.path.stat().st_size<=65536:
+            if self.path.stat().st_size<=262144:
                 value=json.loads(self.path.read_text(encoding='utf-8'))
                 if isinstance(value,dict):self.data=value
         except (OSError,ValueError):pass
@@ -90,14 +92,52 @@ def verify_manifest(raw,signature,tag=None,public_key=PUBLIC_KEY_HEX):
     return value
 
 
+def public_release(fetch):
+    """Fallback to GitHub's public feed/assets; executable trust remains signature-based."""
+    feed=ET.fromstring(fetch(REPOSITORY_URL+'/releases.atom',2*1048576))
+    ns={'a':'http://www.w3.org/2005/Atom'}
+    if not feed.findall('a:entry',ns):return None
+    base=REPOSITORY_URL+'/releases/latest/download/'
+    raw=fetch(base+'update-manifest.json',65536)
+    sig=fetch(base+'update-manifest.sig',1024)
+    manifest=verify_manifest(raw,sig)
+    for entry in feed.findall('a:entry',ns):
+        for link in entry.findall('a:link',ns):
+            href=link.get('href','');prefix=REPOSITORY_URL+'/releases/tag/'
+            if not href.startswith(prefix):continue
+            tag=href[len(prefix):]
+            try:matches=version_tuple(tag)==version_tuple(manifest['version'])
+            except ValueError:continue
+            if not matches:continue
+            content=entry.find('a:content',ns)
+            notes=plain_notes(content.text or '',html=content.get('type')=='html') if content is not None else ''
+            return {'tag_name':tag,'body':notes,'assets':[
+                {'name':name,'browser_download_url':REPOSITORY_URL+'/releases/download/'+tag+'/'+name}
+                for name in (EXE_ASSET,'update-manifest.json','update-manifest.sig')]},raw,sig
+    raise ValueError('发布目录与签名版本尚未同步，请稍后检查')
+
+
 def check_release(current=VERSION,skip=None,force=False,fetch=read_url):
+    signed=None
     try:raw=fetch(f'https://api.github.com/repos/{REPOSITORY}/releases/latest',2*1048576)
     except urllib.error.HTTPError as exc:
-        status=exc.code;exc.close()
-        if status==404:return {'status':'unpublished','message':'仓库尚无可用的正式 Release'}
-        if status in (403,429):raise OSError('GitHub 暂时限制请求，请稍后检查') from None
-        raise
-    release=json.loads(raw)
+        status=exc.code
+        limited=status==429 or exc.headers.get('X-RateLimit-Remaining')=='0' or bool(exc.headers.get('Retry-After'))
+        exc.close()
+        if status==404:return {'status':'unpublished','message':'未找到公开仓库或正式 Release，暂时无法在线更新。'}
+        if status not in (403,429):raise
+        try:
+            fallback=public_release(fetch)
+            if fallback is None:return {'status':'unpublished','message':'公开发布页暂时没有版本。'}
+            release,*signed=fallback
+        except urllib.error.HTTPError as fallback_error:
+            code=fallback_error.code;fallback_error.close()
+            if code==404:return {'status':'unpublished','message':'GitHub API 暂不可用，公开发布源也未找到仓库或完整 Release。请先完成正式发布。'}
+            return {'status':'rate_limited' if limited else 'unavailable','message':
+                    ('当前网络的 GitHub 查询额度已用完' if limited else 'GitHub 拒绝了更新查询（HTTP '+str(status)+'）')+'，备用发布源暂不可用。稍后重试，或打开发布页查看。'}
+        except (OSError,ET.ParseError):
+            return {'status':'unavailable','message':'GitHub 更新查询和备用发布源暂时不可用，请稍后重试。'}
+    else:release=json.loads(raw)
     if not isinstance(release,dict) or release.get('draft') or release.get('prerelease'):
         return {'status':'current','message':'暂无新的正式版本'}
     tag=release.get('tag_name','')
@@ -112,14 +152,13 @@ def check_release(current=VERSION,skip=None,force=False,fetch=read_url):
         matches=[a for a in assets if isinstance(a,dict) and a.get('name')==name and a.get('state','uploaded')=='uploaded']
         if len(matches)!=1:return {'status':'preparing','message':'新版本已发布，安装文件尚未准备完成'}
         wanted[name]=release_url(matches[0].get('browser_download_url'),tag,name)
-    manifest_raw=fetch(wanted['update-manifest.json'],65536)
-    signature=fetch(wanted['update-manifest.sig'],1024)
+    manifest_raw,signature=signed if signed else (fetch(wanted['update-manifest.json'],65536),fetch(wanted['update-manifest.sig'],1024))
     manifest=verify_manifest(manifest_raw,signature,tag)
     notes=release.get('body') or '此版本没有填写更新说明。'
     if not isinstance(notes,str):raise ValueError('更新日志格式异常')
     return {'status':'available','tag':tag,'version':manifest['version'],'manifest':manifest,
             'manifest_raw':manifest_raw,'signature':signature,'url':wanted[EXE_ASSET],
-            'notes':notes[:30000],'page':REPOSITORY_URL+'/releases/tag/'+tag}
+            'notes':plain_notes(notes),'page':REPOSITORY_URL+'/releases/tag/'+tag}
 
 
 class DownloadCancelled(Exception):pass
