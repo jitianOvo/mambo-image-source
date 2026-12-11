@@ -10,6 +10,8 @@
 | `brand_catalog.py` | 紫罗兰开放目录、联想 MTM、OPUSROM 公开目录适配 |
 | `cache_store.py` | 有有效期的本地缓存 |
 | `source_health.py`、`downloader.py` | 线路检查、故障冷却和切换 |
+| `aria_engine.py`、`setup_aria2.py` | aria2 分区数据桥接与校验安装 |
+| `ui_theme.py`、`download_status.py` | 现代主题与两页共用的进度文案 |
 | `direct_links.py`、`extractor.py`、`zstd_codec.py` | 直链处理和分区提取 |
 | `app_icons.py`、`assets/` | 窗口身份和图标 |
 | `tests/` | 自动检查及必要的测试样本 |
@@ -20,6 +22,7 @@
 
 ```powershell
 python -m pip install -r requirements.txt
+python setup_aria2.py
 python app.py
 python -m unittest discover -s tests -v
 ```
@@ -31,6 +34,24 @@ python -m unittest discover -s tests -v
 服务器需要支持 HTTP Range。先读取 ZIP 目录，找到未加密、未整体压缩的 `payload.bin`，再读取清单和目标分区的数据块。结果按包内 SHA-256 校验，并复核落盘文件。它不是完整 OTA 厂商签名认证。
 
 目前只提供 `boot`、`init_boot`，支持 REPLACE、BZIP2、XZ、Zstandard、ZERO 等已实现的还原操作。需要旧分区数据的增量操作会报不支持，不会猜测或补出镜像。服务器忽略 Range 时，不改为下载整包。
+
+## aria2 引擎
+
+索引和清单仍由原来的 Range 读取器负责。选中分区后，将其操作块映射成一个本地虚拟文件，监听随机回环端口和不可预测的任务路径。aria2 只接触这个虚拟文件，以最多 4 路连接读取；桥接层将每段映射到固件中的精确位置，单次上游请求最多 1 MiB，核对 206、Content-Range、文件大小和 ETag。它不是开放代理，也没有向 aria2 暴露整包 URL、临时签名或 RPC。
+
+并发请求在发出前共享预留流量预算，失败和重复请求已经接收的数据也计入流量。主界面的目标进度统计虚拟分区数据，另列本次总接收量；后者还包含清单和重试数据，两者不是同一个数字。aria2 结束后仍须通过原有操作块、分区和落盘哈希校验。
+
+Windows 优先使用 `tools/aria2/aria2c.exe`，其次查 PATH。可用 `MAMBO_ARIA2` 指定绝对路径，设为 `disabled` 可验证内置引擎。缺少 aria2 时明确显示内置引擎，不后台安装。安装脚本固定官方 1.37.0 x64 包并核对 Microsoft winget 清单中的 SHA-256；二进制不进入 Git。
+
+临时文件位于 `cache/aria2/job-*`，只清理当前任务明确创建的目录。Windows 停止任务使用所属进程树；aria2 还启用 `--stop-with-process`，避免父进程意外退出后持续下载。进程强制结束或整机异常仍可能留下临时目录，不把它们当成已完成镜像。
+
+真实 aria2 测试需要安装引擎，或设置 `MAMBO_ARIA2`。未安装时相应测试明确跳过，不能把跳过结果当作引擎验证通过。常规回归的上游使用本地 HTTP 服务，不下载真实固件。
+
+## 分区与主题
+
+`PartitionUnavailable` 独立于网络错误处理。它只在读取实际清单后产生，界面显示缺失分区和可选项，不自动下载另一个分区，也不按 ROM 名称、Android 升级版本或猜测的内核号禁用 `init_boot`。
+
+主题依赖 `sv-ttk==2.6.1`，采用浅色磨砂视觉；Windows 11 尝试启用系统 Mica 标题栏和圆角，不改变全窗口透明度，不保证 Tk 的不透明内容区域具有真实背景模糊。按钮保留键盘焦点与导航，只移除虚线布局元素。
 
 命令行也可以使用：
 

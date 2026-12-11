@@ -1,4 +1,4 @@
-"""曼波镜像源 0.8.0 — Tkinter desktop entry point."""
+"""曼波镜像源 0.9.0 — Tkinter desktop entry point."""
 import json
 import os
 import queue
@@ -13,6 +13,9 @@ from tkinter import filedialog, messagebox, ttk
 from extractor import validate_url
 from xiaomi_ui import XiaomiPanel
 from presentation import friendly_error
+from ui_theme import apply_theme, hero, mica_titlebar
+from download_status import download_text, TransferMeter
+from aria_engine import stop_process, cleanup_job
 from app_icons import ASSETS, apply_window_icon, set_app_id
 
 ROOT = Path(__file__).resolve().parent
@@ -54,53 +57,28 @@ class App:
         self.archive_size = tk.StringVar(value='—')
         self.result_text = tk.StringVar()
         self.info_text = tk.StringVar(value='小米 · 红米 · 一加 · 真我 · OPPO · 魅族 · vivo · iQOO')
-        root.title('曼波镜像源 · v0.8.0')
+        root.title('曼波镜像源 · v0.9.0')
         apply_window_icon(root)
         root.geometry('1180x800')
         root.minsize(1080, 740)
         root.configure(bg='#f3f6fa')
         root.protocol('WM_DELETE_WINDOW', self.on_close)
+        self.download_summary = tk.StringVar(value="准备就绪")
+        self.meter = TransferMeter()
+        self.engine_directory = None
+        self.unavailable = None
+        self.transfer_total = 0
         self._build()
+        mica_titlebar(root)
         self.url.trace_add('write', self.link_changed)
         root.bind('<Control-Return>', lambda event: self.catalog_panel.selected_task('extract') if self.notebook.index('current') == 0 else self.start())
         root.bind('<Escape>', lambda event: self.catalog_panel.cancel() if self.notebook.index('current') == 0 else self.cancel())
         self.timer = root.after(80, self.poll)
 
     def _build(self):
-        style = ttk.Style(self.root)
-        style.theme_use('clam')
-        style.configure('.', font=('Microsoft YaHei UI', 10), background='#f3f6fa', foreground='#1c2d47')
-        style.configure('TFrame', background='#f3f6fa')
-        style.configure('Card.TFrame', background='white')
-        style.configure('Card.TLabel', background='white')
-        style.configure('Muted.TLabel', foreground='#718096')
-        style.configure('TEntry', fieldbackground='white', padding=7)
-        style.configure('TButton', padding=(12, 7), background='#e7edf5', borderwidth=0)
-        style.map('TButton', background=[('active', '#d5e0ee')])
-        style.configure('Accent.TButton', background='#246bfe', foreground='white', font=('Microsoft YaHei UI', 10, 'bold'))
-        style.map('Accent.TButton', background=[('disabled', '#a2b7dd'), ('active', '#1858d9')], foreground=[('disabled', '#eef3ff')])
-        style.configure('TRadiobutton', background='white', padding=8)
-        style.configure('Horizontal.TProgressbar', troughcolor='#e4ebf5', background='#20b8ac', borderwidth=0, thickness=8)
-        style.configure('Firmware.Treeview', rowheight=36, background='white', fieldbackground='white', borderwidth=0)
-        style.configure('Devices.Treeview', rowheight=31, background='white', fieldbackground='white', borderwidth=0)
-        style.configure('Treeview.Heading', background='#eef2f7', foreground='#65748b', relief='flat', padding=(10, 9), font=('Microsoft YaHei UI', 9))
-        style.map('Treeview', background=[('selected', '#e6efff')], foreground=[('selected', '#1959be')])
-        style.configure('TNotebook', borderwidth=0)
-        style.configure('TNotebook.Tab', padding=(20, 10), background='#f3f6fa', foreground='#718096')
-        style.map('TNotebook.Tab', background=[('selected', '#ffffff')], foreground=[('selected', '#1959be')],
-                  padding=[('selected', (20, 10))])
-
-        hero = tk.Frame(self.root, bg='#13233d', height=90)
-        hero.pack(fill='x')
-        hero.pack_propagate(False)
+        apply_theme(self.root)
         self.logo_image = tk.PhotoImage(master=self.root, file=str(ASSETS / 'logo.png'))
-        logo = tk.Label(hero, image=self.logo_image, bg='#13233d', borderwidth=0)
-        logo.pack(side='left', padx=(26, 16), pady=7)
-        titles = tk.Frame(hero, bg='#13233d')
-        titles.pack(side='left', pady=14)
-        tk.Label(titles, text='曼波镜像源', font=('Microsoft YaHei UI', 23, 'bold'), fg='white', bg='#13233d').pack(anchor='w')
-        tk.Label(hero, text='0.8.0', font=('Segoe UI', 11), fg='#90a7c8', bg='#13233d').pack(side='right', padx=28)
-
+        self.hero = hero(self.root, self.logo_image)
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill='both', expand=True)
         self.catalog_panel = XiaomiPanel(self.notebook)
@@ -139,7 +117,7 @@ class App:
 
         actions = ttk.Frame(body)
         actions.pack(fill='x', pady=(18, 0))
-        self.start_button = ttk.Button(actions, text='下载分区', style='Accent.TButton', command=self.start)
+        self.start_button = ttk.Button(actions, text='下载分区', width=18, style='Accent.TButton', command=self.start)
         self.start_button.pack(side='left')
         self.cancel_button = ttk.Button(actions, text='停止', command=self.cancel, state='disabled')
         self.cancel_button.pack(side='left', padx=8)
@@ -147,11 +125,12 @@ class App:
         self.open_button.pack(side='right')
         metrics = ttk.Frame(body)
         metrics.pack(fill='x', pady=(17, 8))
-        ttk.Label(metrics, textvariable=self.status).pack(side='left')
+        ttk.Label(metrics, textvariable=self.status, style="Status.TLabel").pack(side='left')
         ttk.Label(metrics, textvariable=self.downloaded, foreground='#16857f', font=('Segoe UI', 12, 'bold')).pack(side='right')
         ttk.Label(metrics, text='已接收  ', style='Muted.TLabel').pack(side='right')
         self.progress = ttk.Progressbar(body, mode='determinate', maximum=100)
         self.progress.pack(fill='x')
+        ttk.Label(body, textvariable=self.download_summary, style='Muted.TLabel').pack(anchor='w', pady=(7, 0))
         self.detail = ttk.Label(body, textvariable=self.result_text, style='Muted.TLabel', font=('Microsoft YaHei UI', 9), wraplength=800)
         self.detail.pack(anchor='w', pady=(7, 12))
         self.inputs = [self.url_entry, self.paste_button, self.parse_button, self.output_entry, self.browse_button, *self.radios]
@@ -223,7 +202,11 @@ class App:
         self.task_url = url
         if output is not None:
             self.current_output = output
-        self.downloaded.set('0 MB')
+        self.downloaded.set('0 MiB')
+        self.meter.reset()
+        self.transfer_total = 0
+        self.download_summary.set('正在读取固件信息…')
+        self.unavailable = None
         self.result_text.set(f'输出位置：{output}' if output else '')
         self.progress.configure(mode='indeterminate', value=0)
         self.progress.start(12)
@@ -253,23 +236,47 @@ class App:
         message = event.get('message', '')
         if message:
             self.append_log(message)
-        if kind == 'transfer':
-            self.downloaded.set(f'{event["downloaded"] / 1000000:.1f} MB')
+        if kind == 'engine':
+            self.engine_directory = event.get('directory')
+            self.download_summary.set(event['name'])
+        elif kind == 'download':
+            self.transfer_total=event['total']
+            self.progress.stop()
+            self.progress.configure(mode='determinate', value=100*event['completed']/event['total'] if event['total'] else 0)
+            self.status.set('正在下载 ' + self.partition.get())
+            self.download_summary.set(download_text(event))
+            self.downloaded.set(f'{event["downloaded"] / 1048576:.1f} MiB')
+        elif kind == 'unavailable':
+            self.unavailable = event
+            self.status.set('此固件没有 ' + event['partition'])
+            self.result_text.set(message)
+            self.parsed_info = {'partitions': [{'name':n,'supported':True} for n in event['available']]}
+            self.parsed_url = self.task_url
+            if event['available']:self.partition.set(event['available'][0])
+            self.download_summary.set('未开始分区下载 · 可选择现有分区后再下载')
+        elif kind == 'transfer':
+            self.downloaded.set(f'{event["downloaded"] / 1048576:.1f} MiB')
+            self.download_summary.set(self.meter.text(event['downloaded']))
             self.archive_size.set(f'{event["archive_size"] / 1073741824:.2f} GiB')
         elif kind in ('phase', 'progress'):
-            self.status.set('正在解析…' if self.action == 'inspect' else '正在保存…' if event.get('value', 0) >= 95 else '正在提取…')
+            self.status.set('正在解析…' if self.action == 'inspect' else '正在保存…' if event.get('value', 0) >= 95 else '正在校验与还原…' if event.get('value', 0) >= 90 else '正在提取…')
             if kind == 'progress':
                 self.progress.stop()
-                self.progress.configure(mode='determinate', value=event['value'])
+                self.progress.configure(mode='determinate', value=100 if self.transfer_total else event['value'])
         elif kind == 'error':
             self.failure = message
         elif kind == 'done':
             self.result = event
+            self.downloaded.set(f'{event["downloaded"]/1048576:.1f} MiB')
+            self.download_summary.set(f'镜像 {event["size"]/1048576:.1f} MiB · 已接收 {event["downloaded"]/1048576:.1f} MiB · 校验通过')
         elif kind == 'parsed' and not self.cancelled:
+            self.download_summary.set('准备就绪 · 已读取分区清单')
             self.result = event
             self.parsed_info = event
             self.parsed_url = self.task_url
             names = [p['name'] for p in event['partitions'] if p['supported']]
+            if 'init_boot' not in [p['name'] for p in event['partitions']] and 'boot' in names:
+                self.result_text.set('此固件没有 init_boot，已列出 boot；这不是下载故障。')
             if self.partition.get() not in names and names:
                 self.partition.set('init_boot' if 'init_boot' in names else names[0])
             identity = ' · '.join(v for v in (event['brand'], event['model'], event['version']) if v)
@@ -282,7 +289,14 @@ class App:
             self.progress.stop()
             self.process = None
             self.set_busy(False)
-            if self.result and event['code'] == 0 and self.action == 'inspect' and not self.cancelled:
+            if self.engine_directory:
+                try:cleanup_job(self.engine_directory)
+                except (OSError, ValueError) as exc:self.append_log(str(exc))
+                self.engine_directory = None
+            if self.unavailable and not self.cancelled:
+                self.status.set('此固件没有 ' + self.unavailable['partition'])
+                self.progress.configure(mode='determinate', value=0)
+            elif self.result and event['code'] == 0 and self.action == 'inspect' and not self.cancelled:
                 available = any(p['supported'] for p in self.result['partitions'])
                 self.status.set('解析完成，选择分区下载' if available else '已解析，未找到可下载的 boot / init_boot')
                 self.progress.configure(mode='determinate', value=100)
@@ -293,11 +307,13 @@ class App:
                 self.append_log(f'SHA-256：{self.result["sha256"]}')
             elif self.cancelled:
                 self.status.set('已停止')
+                self.download_summary.set('下载已停止')
                 self.result_text.set('')
                 self.append_log('任务已停止。')
                 self.progress.configure(mode='determinate', value=0)
             else:
                 self.status.set('解析失败' if self.action == 'inspect' else '提取失败')
+                self.download_summary.set('未完成 · 可重新尝试')
                 self.result_text.set(friendly_error(self.failure or ''))
                 self.progress.configure(mode='determinate', value=0)
 
@@ -319,7 +335,7 @@ class App:
         self.cancelled = True
         self.status.set('正在停止…')
         self.cancel_button.configure(state='disabled')
-        process.terminate()
+        stop_process(process)
         def force_stop():
             if process.poll() is None:
                 process.kill()

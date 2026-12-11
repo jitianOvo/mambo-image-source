@@ -2,14 +2,18 @@
 import argparse
 import json
 import sys
+import threading
 from pathlib import Path
 from brand_catalog import FirmwareCatalog as Catalog
 from downloader import SourceScheduler, pooled_remote_class
-from extractor import extract
+from extractor import extract, PartitionUnavailable
+from aria_engine import accelerated_class
+EVENT_LOCK=threading.Lock()
 
 
 def emit(event, **values):
-    print(json.dumps({'event': event, **values}, ensure_ascii=False), flush=True)
+    with EVENT_LOCK:
+        print(json.dumps({'event': event, **values}, ensure_ascii=False), flush=True)
 
 
 def run(action, data, emit=emit):
@@ -39,7 +43,7 @@ def run(action, data, emit=emit):
         if action == 'link':
             emit('link', url=primary['url'], filename=package['filename'])
         elif action == 'extract':
-            remote = pooled_remote_class()
+            remote = accelerated_class(pooled_remote_class())
             extract(primary['url'], data['output'], data.get('budget', 256)*1048576,
                     data.get('partition', 'init_boot'), emit,
                     remote_factory=lambda url, budget, notify: remote([primary], budget, notify, scheduler))
@@ -53,6 +57,9 @@ def main():
     args = parser.parse_args()
     try:
         run(args.action, json.loads(Path(args.input).read_text(encoding='utf-8')))
+    except PartitionUnavailable as exc:
+        emit('unavailable',partition=exc.partition,available=exc.available,message=exc.message)
+        return 0
     except Exception as exc:
         emit('error', message=f'{type(exc).__name__}: {exc}')
         return 1

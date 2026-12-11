@@ -12,6 +12,7 @@ import lzma
 import re
 import struct
 import time
+import threading
 import urllib.error
 import urllib.request
 import zipfile
@@ -22,6 +23,14 @@ import zstd_codec
 
 LIMIT = 32 * 1024 * 1024
 DEFAULT_BUDGET = 256 * 1024 * 1024
+
+
+class PartitionUnavailable(ValueError):
+    def __init__(self,partition,available):
+        self.partition,self.available=partition,available
+        self.message=f'此固件没有 {partition} 分区'
+        if partition=='init_boot' and 'boot' in available:self.message+='，请选择 boot；这不是下载故障'
+        super().__init__(f'Expected exactly one {partition} partition; available: '+', '.join(available))
 
 
 def console_event(event, **values):
@@ -267,6 +276,15 @@ def inspect_url(url, budget=32*1024*1024, notify=console_event, remote_factory=R
 
 
 def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=console_event, remote_factory=Remote):
+    opened=[]
+    def factory(*args):
+        remote=remote_factory(*args);opened.append(remote);return remote
+    try:return _extract(url,out,budget,partition,notify,factory)
+    finally:
+        for remote in opened:remote.close()
+
+
+def _extract(url, out, budget, partition, notify, remote_factory):
     url = validate_url(url)
     if partition not in ('boot', 'init_boot'):
         raise ValueError('分区仅支持 boot / init_boot')
@@ -285,8 +303,10 @@ def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=conso
     block_size, partitions, data_start = data['block_size'], data['partitions'], data['data_start']
     selected = [p for p in partitions if one(p, 1) == partition.encode('ascii')]
     if len(selected) != 1:
-        names = ', '.join(one(p, 1, b'?').decode('utf-8', errors='replace') for p in partitions)
-        raise ValueError(f'Expected exactly one {partition} partition; available: ' + names)
+        if not selected:
+            names=[one(p,1,b'?').decode('utf-8',errors='replace') for p in partitions]
+            raise PartitionUnavailable(partition,[name for name in names if name in ('boot','init_boot')])
+        raise ValueError('Duplicate partition metadata')
     part = selected[0]
     if one(part, 7) is None:
         raise ValueError('Missing partition metadata')
@@ -300,7 +320,18 @@ def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=conso
         raise ValueError('Unsupported or delta operation; no image written')
     if any(one(op, 1) == 14 for op in operations):
         zstd_codec.backend()
-    notify('progress', value=0, message=f'{partition} · {size / 1048576:.2f} MiB · {len(operations)} 个数据块')
+    spans=[]
+    for op in operations:
+        if one(op,1)==6:continue
+        offset,length=one(op,2,0),one(op,3,0)
+        if (not isinstance(offset,int) or not isinstance(length,int) or offset<0
+                or not 0<length<=LIMIT or data_start+offset+length>payload_start+payload.file_size):
+            raise ValueError('Operation data outside payload')
+        spans.append((data_start+offset,length))
+    accelerated=hasattr(remote,'prepare')
+    if accelerated:remote.prepare(spans)
+    notify('progress', value=90 if getattr(remote,'blob_file',None) else 0,
+           message=f'{partition} · {size / 1048576:.2f} MiB · {len(operations)} 个数据块')
     result = bytearray(size)
     coverage = bytearray((size + block_size - 1) // block_size)
     operation_report = []
@@ -336,7 +367,8 @@ def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=conso
             cursor += length_out
         operation_report.append({'index': index, 'type': kind, 'data_offset': offset,
                                  'data_length': length, 'extents': spans})
-        notify('progress', value=90 * (index + 1) / len(operations), message=f'数据块 {index + 1}/{len(operations)} 已还原')
+        value=(90+4*(index+1)/len(operations)) if getattr(remote,'blob_file',None) else 90*(index+1)/len(operations)
+        notify('progress', value=value, message=f'数据块 {index + 1}/{len(operations)} 已还原')
     if not all(coverage):
         raise ValueError('Incomplete partition coverage')
     actual_hash = hashlib.sha256(result).digest()
@@ -376,12 +408,15 @@ def main():
     parser.add_argument('--max-download-mib', type=int, default=256, help='下载预算，单位 MiB，默认 256')
     parser.add_argument('--json-events', action='store_true', help='输出 GUI 使用的 JSON 事件流')
     parser.add_argument('--inspect', action='store_true', help='只解析机型、版本和分区，不下载镜像')
+    parser.add_argument('--engine',choices=('auto','builtin'),default='auto',help='auto 优先 aria2')
     args = parser.parse_args()
     if not 1 <= args.max_download_mib <= 1024:
         parser.error('--max-download-mib must be between 1 and 1024')
+    event_lock=threading.Lock()
     def notify(event, **values):
         if args.json_events:
-            print(json.dumps({'event': event, **values}, ensure_ascii=False), flush=True)
+            with event_lock:
+                print(json.dumps({'event': event, **values}, ensure_ascii=False), flush=True)
         else:
             console_event(event, **values)
     try:
@@ -390,7 +425,12 @@ def main():
             if not args.json_events:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
-            extract(args.url, args.output, args.max_download_mib * 1024 * 1024, args.partition, notify)
+            from aria_engine import accelerated_class
+            factory=accelerated_class(Remote) if args.engine=='auto' else Remote
+            extract(args.url, args.output, args.max_download_mib * 1024 * 1024, args.partition, notify,remote_factory=factory)
+    except PartitionUnavailable as exc:
+        notify('unavailable',partition=exc.partition,available=exc.available,message=exc.message)
+        return 0
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, lzma.LZMAError, EOFError, struct.error) as exc:
         notify('error', message=str(exc))
         return 1

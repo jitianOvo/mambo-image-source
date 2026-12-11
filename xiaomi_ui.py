@@ -17,6 +17,8 @@ from downloader import ProbeCache
 from source_health import SourceHealth, atomic_json
 from app_icons import apply_window_icon
 
+from download_status import download_text, TransferMeter
+from aria_engine import stop_process, cleanup_job
 from presentation import grouped_models, model_info, matches_firmware, friendly_error
 
 ROOT = Path(__file__).resolve().parent
@@ -52,6 +54,11 @@ class XiaomiPanel(ttk.Frame):
         self.traffic = tk.StringVar()
         self.count_text = tk.StringVar()
         self.filename_text = tk.StringVar()
+        self.download_summary = tk.StringVar(value='准备就绪')
+        self.meter = TransferMeter()
+        self.engine_directory = None
+        self.partition_options = {}
+        self.transfer_total = 0
         self._build()
         self.brand.trace_add('write', lambda *_: self.filter_models())
         self.filter_text.trace_add('write', lambda *_: self.filter_models())
@@ -100,7 +107,7 @@ class XiaomiPanel(ttk.Frame):
         self.device_tree.bind('<ButtonRelease-1>', self.load_selected_device)
         self.device_tree.bind('<Return>', self.load_selected_device)
         self.refresh_button = ttk.Button(sidebar, text='更新机型', command=lambda: self.load_models(refresh=True))
-        self.refresh_button.pack(fill='x', pady=(10, 0))
+        self.refresh_button.pack(side='bottom', fill='x', pady=(10, 0), before=devices)
 
         content = ttk.Frame(layout)
         content.pack(side='left', fill='both', expand=True)
@@ -120,6 +127,8 @@ class XiaomiPanel(ttk.Frame):
         self.kind_combo = ttk.Combobox(search, textvariable=self.kind, values=['全部', '卡刷包', '线刷包'], state='readonly', width=9)
         self.kind_combo.pack(side='right')
         self.kind_combo.bind('<<ComboboxSelected>>', lambda _: self.render_releases())
+        lower = ttk.Frame(content)
+        lower.pack(side='bottom', fill='x')
         table = ttk.Frame(content)
         table.pack(fill='both', expand=True)
         columns = ('version', 'kind', 'date', 'size')
@@ -132,26 +141,26 @@ class XiaomiPanel(ttk.Frame):
         scroll.pack(side='right', fill='y')
         self.tree.configure(yscrollcommand=scroll.set)
         self.tree.bind('<<TreeviewSelect>>', lambda _: self.selection_changed())
-        footer = ttk.Frame(content)
+        footer = ttk.Frame(lower)
         footer.pack(fill='x', pady=(7, 0))
         ttk.Label(footer, textvariable=self.count_text, style='Muted.TLabel', font=('Microsoft YaHei UI', 9)).pack(side='left')
         self.empty_label = ttk.Label(footer, text='', foreground='#748197')
         self.empty_label.pack(side='right')
-        ttk.Label(content, textvariable=self.filename_text, style='Muted.TLabel', font=('Segoe UI', 9), wraplength=650).pack(anchor='w', pady=(7, 12))
+        ttk.Label(lower, textvariable=self.filename_text, style='Muted.TLabel', font=('Segoe UI', 9), wraplength=650).pack(anchor='w', pady=(7, 12))
 
-        buttons = ttk.Frame(content)
+        buttons = ttk.Frame(lower)
         buttons.pack(fill='x', pady=(0, 12))
-        self.extract_button = ttk.Button(buttons, text='下载分区', style='Accent.TButton', command=lambda: self.selected_task('extract'))
+        self.extract_button = ttk.Button(buttons, text='下载分区', width=18, style='Accent.TButton', command=lambda: self.selected_task('extract'))
         self.extract_button.pack(side='left')
         self.part_combo = ttk.Combobox(buttons, textvariable=self.partition, values=['init_boot', 'boot'], state='readonly', width=9)
         self.part_combo.pack(side='left', padx=(10, 5))
         self.stop_button = ttk.Button(buttons, text='停止', width=5, command=self.cancel, state='disabled')
         self.stop_button.pack(side='left', padx=5)
-        self.copy_button = ttk.Button(buttons, text='复制直链', width=8, command=lambda: self.selected_task('link'))
+        self.copy_button = ttk.Button(buttons, text='复制ROM链接', width=13, command=lambda: self.selected_task('link'))
         self.copy_button.pack(side='right')
         self.probe_button = ttk.Button(buttons, text='线路', width=5, command=self.probe_action)
         self.probe_button.pack(side='right', padx=(0, 6))
-        destination = ttk.Frame(content)
+        destination = ttk.Frame(lower)
         destination.pack(fill='x')
         ttk.Label(destination, text='保存位置').pack(side='left', padx=(0, 10))
         self.output_entry = ttk.Entry(destination, textvariable=self.output)
@@ -160,12 +169,13 @@ class XiaomiPanel(ttk.Frame):
         self.browse_button.pack(side='left', padx=6)
         self.open_button = ttk.Button(destination, text='打开', width=6, command=self.open_output)
         self.open_button.pack(side='right')
-        metrics = ttk.Frame(content)
+        metrics = ttk.Frame(lower)
         metrics.pack(fill='x', pady=(18, 7))
-        ttk.Label(metrics, textvariable=self.status, wraplength=470).pack(side='left')
+        ttk.Label(metrics, textvariable=self.status, wraplength=470, style='Status.TLabel').pack(side='left')
         ttk.Label(metrics, textvariable=self.traffic, foreground='#198c80').pack(side='right')
-        self.progress = ttk.Progressbar(content, maximum=100)
+        self.progress = ttk.Progressbar(lower, maximum=100)
         self.progress.pack(fill='x', pady=(0, 4))
+        ttk.Label(lower, textvariable=self.download_summary, style='Muted.TLabel').pack(anchor='w', pady=(3, 0))
 
         # The main window stays uncluttered; optional route details use friendly names.
         self.routes = tk.Toplevel(self)
@@ -390,13 +400,20 @@ class XiaomiPanel(ttk.Frame):
         for button in (self.copy_button, self.probe_button, self.recheck_button):
             button.configure(state='normal' if selected else 'disabled')
         website_only = selected and selected.get('website_only')
-        self.copy_button.configure(text='打开网站' if website_only else '复制直链')
+        self.copy_button.configure(text='打开网站' if website_only else '复制ROM链接')
         if website_only:
             self.probe_button.configure(state='disabled')
             self.recheck_button.configure(state='disabled')
         can_extract = selected and selected['kind'] == 'recovery' and not website_only
         self.extract_button.configure(state='normal' if can_extract else 'disabled')
-        self.part_combo.configure(state='readonly' if can_extract else 'disabled')
+        choices=self.partition_options.get(self.release_key(selected), ('init_boot','boot'))
+        self.part_combo.configure(values=choices, state='readonly' if can_extract and choices else 'disabled')
+        if choices and self.partition.get() not in choices:self.partition.set(choices[0])
+        if not choices:self.extract_button.configure(state='disabled')
+
+    @staticmethod
+    def release_key(release):
+        return tuple((release or {}).get(k) for k in ('codename','version','filename','kind'))
 
     def restore_routes(self, release):
         self.routes_cached = False
@@ -492,6 +509,9 @@ class XiaomiPanel(ttk.Frame):
         self.status.set({'models': '正在更新机型…', 'releases': '正在查找固件…', 'probe': '正在检查线路…',
                          'link': '正在获取直链…', 'extract': '正在准备镜像…'}.get(action, '正在处理…'))
         self.traffic.set('')
+        self.meter.reset()
+        self.transfer_total = 0
+        self.download_summary.set('正在准备…')
         if action in ('probe', 'link', 'extract'):
             self.mirrors.delete(*self.mirrors.get_children())
         threading.Thread(target=self.read_worker, args=(self.process,), daemon=True).start()
@@ -518,6 +538,7 @@ class XiaomiPanel(ttk.Frame):
                 self.using_saved_data = True
                 self.status.set('网络暂不可用，显示已保存列表')
         if kind == 'models':
+            self.download_summary.set('准备就绪')
             self.releases = []
             self.tree.delete(*self.tree.get_children())
             self.mirrors.delete(*self.mirrors.get_children())
@@ -530,6 +551,7 @@ class XiaomiPanel(ttk.Frame):
                 self.append(str(exc))
             self.status.set('显示已保存机型' if self.using_saved_data else '机型已更新')
         elif kind == 'releases':
+            self.download_summary.set('准备就绪')
             self.show_releases(event['data'])
             self.status.set('显示已保存固件' if self.using_saved_data or event.get('cache', {}).get('stale') else '请选择固件' if self.releases else '此机型暂时没有版本，可稍后刷新')
         elif kind == 'package':
@@ -548,19 +570,35 @@ class XiaomiPanel(ttk.Frame):
             self.mirrors.item(url, values=(name, speed, state))
         elif kind == 'ranked':
             self.status.set('已选好下载线路')
+            self.download_summary.set('线路检查完成 · 未下载整包')
         elif kind == 'phase':
             self.status.set('正在选择下载线路…' if '探测' in message else '正在准备…')
+        elif kind == 'engine':
+            self.engine_directory=event.get('directory')
+            self.download_summary.set(event['name'])
+        elif kind == 'download':
+            self.transfer_total=event['total']
+            self.progress.stop()
+            self.progress.configure(mode='determinate',value=100*event['completed']/event['total'] if event['total'] else 0)
+            self.status.set('正在下载 ' + self.partition.get())
+            self.download_summary.set(download_text(event))
+            self.traffic.set(f'{event["downloaded"]/1048576:.1f} MiB')
+        elif kind == 'unavailable':
+            self.partition_options[self.release_key(self.selected())]=tuple(event['available'])
+            self.status.set(message)
+            self.download_summary.set('未开始分区下载 · 请选择现有分区')
         elif kind == 'progress':
             self.progress.stop()
-            self.progress.configure(mode='determinate', value=event['value'])
-            self.status.set('正在保存…' if event['value'] >= 95 else '正在下载分区…')
+            self.progress.configure(mode='determinate', value=100 if self.transfer_total else event['value'])
+            self.status.set('正在保存…' if event['value'] >= 95 else '正在校验与还原…' if event['value'] >= 90 else '正在下载分区…')
             if 'downloaded' in event:
                 text = f'{event["downloaded"]/1000000:.1f} MB'
                 if event.get('speed'):
                     text += f'  ·  {event["speed"]/1000000:.1f} MB/s'
                 self.traffic.set(text)
         elif kind == 'transfer':
-            self.traffic.set(f'{event["downloaded"]/1000000:.1f} MB')
+            self.traffic.set(f'{event["downloaded"]/1048576:.1f} MiB')
+            self.download_summary.set(self.meter.text(event['downloaded']))
         elif kind == 'link':
             if self.cancelled:
                 return
@@ -577,9 +615,12 @@ class XiaomiPanel(ttk.Frame):
             else:
                 self.result = event
                 self.status.set('直链已复制')
+                self.download_summary.set('ROM 链接已复制 · 未下载整包')
         elif kind == 'done':
             self.result = event
             self.status.set('已完成，可打开保存位置')
+            self.traffic.set(f'{event["downloaded"]/1048576:.1f} MiB')
+            self.download_summary.set(f'镜像 {event["size"]/1048576:.1f} MiB · 已接收 {event["downloaded"]/1048576:.1f} MiB · 校验通过')
             self.append('SHA-256：' + event['sha256'])
         elif kind == 'error':
             self.failure = message
@@ -593,11 +634,17 @@ class XiaomiPanel(ttk.Frame):
             self.progress.configure(mode='determinate', value=100 if self.result and event['code'] == 0 else 0)
             if self.cancelled:
                 self.status.set('已停止，可稍后继续')
+                self.download_summary.set('下载已停止')
             elif event['code'] != 0 or self.failure:
+                self.download_summary.set('未完成 · 可重新尝试')
                 self.status.set(self.failure if self.failure == '复制失败，请重试' else friendly_error(self.failure or ''))
                 self.append(self.failure or f'退出码 {event["code"]}')
                 if self.action == 'releases' and self.releases:
                     self.status.set('更新未完成，显示已保存固件')
+            if self.engine_directory:
+                try:cleanup_job(self.engine_directory)
+                except (OSError, ValueError) as exc:self.append(str(exc))
+                self.engine_directory=None
             if self.task_file and self.task_file.exists():
                 self.task_file.unlink()
 
@@ -618,7 +665,7 @@ class XiaomiPanel(ttk.Frame):
         self.cancelled = True
         self.status.set('正在停止…')
         self.stop_button.configure(state='disabled')
-        process.terminate()
+        stop_process(process)
         def force():
             if process.poll() is None:
                 process.kill()

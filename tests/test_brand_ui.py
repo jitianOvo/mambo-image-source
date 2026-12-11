@@ -57,7 +57,7 @@ class BrandGuiTests(unittest.TestCase):
         model=BrandCatalog.model('魅族','魅族 22','数字系列','violet')
         self.panel.show_releases([BrandCatalog.release(model,'Flyme 12','12')])
         self.assertEqual(str(self.panel.extract_button['state']),'normal')
-        self.assertEqual(self.panel.copy_button['text'],'复制直链')
+        self.assertEqual(self.panel.copy_button['text'],'复制ROM链接')
         model=self.panel.catalog.brands.models('联想')[-1]
         self.panel.show_releases([BrandCatalog.release(model,'Tool','tool',kind='fastboot')])
         self.assertEqual(str(self.panel.extract_button['state']),'disabled')

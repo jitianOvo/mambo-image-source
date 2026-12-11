@@ -260,9 +260,9 @@ class XiaomiGuiTests(unittest.TestCase):
         self.assertLess(self.panel.extract_button.winfo_rootx(),self.panel.copy_button.winfo_rootx())
         self.assertEqual(self.panel.extract_button['text'],'下载分区')
         self.assertEqual(self.panel.extract_button['style'],'Accent.TButton')
-        self.assertEqual(self.panel.copy_button['text'],'复制直链')
+        self.assertEqual(self.panel.copy_button['text'],'复制ROM链接')
         self.assertLess(self.panel.copy_button.winfo_width(),self.panel.extract_button.winfo_width())
-        for widget in (self.panel.extract_button,self.panel.copy_button,self.panel.open_button,self.panel.progress):
+        for widget in (self.panel.refresh_button,self.panel.extract_button,self.panel.copy_button,self.panel.open_button,self.panel.progress):
             self.assertTrue(widget.winfo_ismapped())
             self.assertLessEqual(widget.winfo_rooty()+widget.winfo_height(),bottom)
 

@@ -2,6 +2,7 @@
 /cache/
 /outputs/
 /archive/
+/tools/aria2/
 *.img
 *.zip
 *.tgz
