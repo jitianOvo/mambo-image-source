@@ -232,8 +232,8 @@ class XiaomiPanel(ttk.Frame):
             self.empty_label.place_forget();return
         info=getattr(self,'info_by_code',{}).get(self.selected_code)
         if self.releases:message='没有匹配的固件'
-        elif info and info['brand']=='红魔' and (info['model'].get('china_versions')==0 or getattr(self,'releases_loaded',False)):
-            message='暂无国行固件\n此机型已收录，不以海外版本替代'
+        elif info and getattr(self,'releases_loaded',False):
+            message='此机型暂无固件版本，可稍后刷新'
         else:message='选择机型，读取固件版本'
         self.empty_label.configure(text=message)
         self.empty_label.place(relx=.5,rely=.52,anchor='center')
@@ -344,7 +344,7 @@ class XiaomiPanel(ttk.Frame):
         info = self.info_by_code.get(code)
         self.model_text.set(info['model']['name'] if info else '')
         self.model_title.set(info['label'] if info else '未找到手机')
-        self.region_text.set(('OPUSROM · 固件仅国行' if info['brand']=='红魔' else SOURCES.get(info['model'].get('provider'),'国行')) if info else '')
+        self.region_text.set(SOURCES.get(info['model'].get('provider'),'国行') if info else '')
         if changed:
             self.releases_loaded = False
             self.releases = []
@@ -424,6 +424,8 @@ class XiaomiPanel(ttk.Frame):
             if not matches_firmware(release, self.firmware_query.get()):
                 continue
             title = release['version']
+            source_region=release.get('source_region','')
+            if source_region and source_region.casefold() not in title.casefold():title+=' · '+source_region
             if release.get('channel') == '开发版/内测版':
                 title += ' · 内测'
             if latest[release['kind']] == index:

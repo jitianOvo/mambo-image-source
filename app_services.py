@@ -44,6 +44,8 @@ class AppServices:
         self.status=tk.StringVar(value='')
         footer=ttk.Frame(self.root,padding=(20,4))
         footer.pack(side='bottom',fill='x',before=app.notebook)
+        self.repository_button=ttk.Button(footer,text='GitHub 仓库',command=self.open_repository)
+        self.repository_button.pack(side='left',padx=(0,10))
         ttk.Label(footer,text=AUTHOR_LINE,style='Muted.TLabel').pack(side='left')
         self.check_button=ttk.Button(footer,text='检查更新',command=lambda:self.check(True))
         self.check_button.pack(side='right')
@@ -51,6 +53,11 @@ class AppServices:
         ttk.Label(footer,textvariable=self.status,style='Muted.TLabel').pack(side='right',padx=10)
         self.timer=self.root.after(120,self.poll)
         self.auto_timer=None;self.announcement_timer=None;self.check_window=None
+
+    def open_repository(self):
+        try:
+            if not webbrowser.open(REPOSITORY_URL):self.status.set('未能打开浏览器')
+        except OSError:self.status.set('未能打开浏览器')
 
     def busy(self):return self.app.process is not None or self.app.catalog_panel.process is not None
 

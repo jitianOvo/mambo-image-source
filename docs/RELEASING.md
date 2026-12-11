@@ -4,7 +4,7 @@
 
 ## 一次性准备
 
-1. 将工程和 `.github/workflows/release.yml` 放入自己的 GitHub 仓库。这里写的是预定仓库地址；仓库和 Release 必须真实存在，软件才能收到通知。
+1. 公开仓库 `jitianOvo/mambo-image-source` 已建立，工程包含 `.github/workflows/release.yml`。仓库存在不等于已经发布更新：还需要建立正式 Release 并准备签名附件。
 2. 妥善备份本次生成的发布私钥。它保存在本机 `.git/lifecycle-manager/release-signing/jitian-release-key.pem`，不在 Git 历史内，也不会随源码 ZIP 走。**不要提交、发群或贴进 Issue。** 克隆仓库不会带回它。
 3. GitHub 仓库 Settings → Secrets and variables → Actions，添加 `MAMBO_RELEASE_SIGNING_KEY_B64`。值为上述 PEM 文件原始字节的 Base64，不是公钥。不在终端打印密钥；可由本地脚本直接交给 `gh secret set` 的标准输入。
 4. `release_trust.py` 是对应公钥，所有后续版本继续用同一密钥签名。丢失密钥后旧客户端无法信任新的发布者，不能只重新生成密钥就假装无缝更新。

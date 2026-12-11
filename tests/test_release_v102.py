@@ -61,32 +61,30 @@ class RedmagicCatalogTests(unittest.TestCase):
         self.catalog.request=request
     def tearDown(self):self.temp.cleanup()
 
-    def test_live_shaped_fixture_filters_versions_and_caches_once(self):
+    def test_live_shaped_fixture_preserves_all_versions_and_caches_once(self):
         models=self.catalog.models('红魔');self.assertEqual(len(models),2)
         self.assertEqual({m['name'] for m in models},{'红魔 9S Pro','红魔 11 Pro'})
         for model in models:
             versions=self.catalog.releases(model)
-            self.assertEqual(len(versions),1);self.assertIn('China',versions[0]['version'])
+            expected={v['version'] for row in self.rows if row['deviceName'].replace('REDMAGIC','红魔')==model['name'] for v in row['versions']}
+            self.assertEqual({r['version'] for r in versions},expected)
             self.assertTrue(versions[0]['website_only'])
         self.assertEqual(len(self.calls),1)
         self.catalog.models('红魔',refresh=True);self.assertEqual(len(self.calls),2)
 
-    def test_unknown_and_conflicting_regions_are_excluded(self):
-        for name in ['V1','V1 · Europe','V1 · North America, Asia, and Other Regions','V1 · China / Europe']:
-            self.assertFalse(self.catalog.redmagic_china({'version':name}))
-        self.assertFalse(self.catalog.redmagic_china({'version':'V1 · China','romName':'V1 · Global'}))
-        self.rows[0]['versions']=[{'version':'V1'}]
-        models=self.catalog.models('红魔')
-        self.assertEqual(len(models),2)
-        self.assertEqual(self.catalog.releases(next(m for m in models if m['china_versions']==0)),[])
+    def test_unknown_and_overseas_regions_are_not_hidden(self):
+        names=['V1','V1 · Europe','V1 · North America, Asia, and Other Regions','V1 · China / Europe']
+        self.rows[0]['versions']=[{'version':v} for v in names]
+        model=next(m for m in self.catalog.models('红魔') if m['name']=='红魔 9S Pro')
+        self.assertEqual({r['version'] for r in self.catalog.releases(model)},set(names))
 
-    def test_old_cache_and_overseas_release_cache_rejected(self):
+    def test_old_filtered_caches_are_rejected(self):
         models=self.catalog.models('红魔');model=models[0]
-        versions=self.catalog.releases(model);versions[0]['version']='V1 · Europe'
+        versions=self.catalog.releases(model);versions[0].pop('catalog_policy')
         self.catalog.cache.put('brand-releases',self.catalog._cache_key('releases',model),versions)
         self.assertIsNone(self.catalog.peek('releases',model))
-        model.pop('region_policy')
-        self.catalog.cache.put('brand-models','红魔/devices-v3',[model])
+        model.pop('catalog_policy')
+        self.catalog.cache.put('brand-models',self.catalog._cache_key('models','红魔'),[model])
         self.assertIsNone(self.catalog.peek('models','红魔'))
 
 

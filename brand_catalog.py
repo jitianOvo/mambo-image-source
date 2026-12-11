@@ -29,7 +29,7 @@ LENOVO_MODELS = (
     ('联想 Y700 二代', 'ZACW0006CN'), ('联想 Y700 三代', 'ZAEF0029CN'),
     ('联想 Y700 四代', 'ZAG40005CN'), ('联想 Y700 五代', 'ZAH20097CN'),
 )
-SOURCES = {'violet': '紫罗兰开放目录', 'lenovo': '联想官方', 'opusrom': 'OPUSROM · 国行'}
+SOURCES = {'violet': '紫罗兰开放目录', 'lenovo': '联想官方', 'opusrom': 'OPUSROM · 第三方目录'}
 
 
 def stable_id(*parts):
@@ -134,10 +134,9 @@ class BrandCatalog:
         return value['items']
 
     def _cache_key(self, kind, item):
-        if kind == 'models':
-            brand = item if isinstance(item, str) else item['brand']
-            return brand + ('/devices-v3' if brand == '红魔' else '')
-        return item['brand'] + '/' + item['codename'] + ('/china-v2' if item['brand'] == '红魔' else '')
+        brand = item if isinstance(item,str) else item['brand']
+        suffix = '/opus-all-v4' if brand in OPUS_FILES else ''
+        return (brand if kind == 'models' else brand+'/'+item['codename'])+suffix
 
     def peek(self, kind, item, stale=True):
         if kind not in ('models', 'releases'):
@@ -171,11 +170,7 @@ class BrandCatalog:
                     return None
                 elif expected == 'opusrom' and row.get('website_only') is not True:
                     return None
-            if brand == '红魔' and kind == 'models' and (row.get('catalog_scope') != 'all-devices-v3' or
-                    not isinstance(row.get('china_versions'),int) or isinstance(row.get('china_versions'),bool) or row['china_versions']<0):
-                return None
-            if brand == '红魔' and (row.get('region_policy') != 'version-china-v2' or
-                    (kind == 'releases' and not self.redmagic_china({'version': row['version']}))):
+            if expected == 'opusrom' and row.get('catalog_policy') != 'all-regions-v4':
                 return None
             if kind == 'releases' and row['codename'] != item['codename']:
                 return None
@@ -218,9 +213,9 @@ class BrandCatalog:
     def model(brand, name, series, provider, **extra):
         return dict(name=name, brand=brand, series=series, provider=provider,
                     codename=provider+'-'+stable_id(brand,device_key(name)),
-                    region='china' if provider=='opusrom' else 'source',
+                    region='source',
                     url=OPUS_BASE+'/' if provider=='opusrom' else VIOLET_BASE if provider=='violet' else LENOVO_URL,
-                    **extra)
+                    **({'catalog_policy':'all-regions-v4'} if provider=='opusrom' else {}),**extra)
 
     def models(self, brand, refresh=False):
         if brand not in BRANDS[2:]:
@@ -255,11 +250,10 @@ class BrandCatalog:
                 for row in rows:
                     if not isinstance(row,dict) or row.get('brand') != brand or not isinstance(row.get('deviceName'),str):
                         continue
-                    versions = self.opus_versions(row)
+                    self.opus_versions(row)
                     label = device_label(row['deviceName'],brand)
-                    row_model = grouped.setdefault(device_key(label),self.model(brand,label,self.redmagic_series(label),
-                        'opusrom',website_only=True,region_policy='version-china-v2',catalog_scope='all-devices-v3',china_versions=0))
-                    row_model['china_versions'] += sum(bool(self.redmagic_china(v)) for v in versions)
+                    grouped.setdefault(device_key(label),self.model(brand,label,self.redmagic_series(label),
+                        'opusrom',website_only=True))
                 return list(grouped.values()), stamp
             summary = public_script_json(self.request(OPUS_BASE+'/data/summary.js',script=True),summary=True)
             devices = summary.get('devices')
@@ -268,7 +262,7 @@ class BrandCatalog:
             grouped = {}
             for row in devices:
                 if (not isinstance(row,dict) or row.get('brand')!=brand
-                        or not self.domestic(row) or not isinstance(row.get('deviceName'),str)):
+                        or not isinstance(row.get('deviceName'),str)):
                     continue
                 label = device_label(row['deviceName'],brand)
                 key = device_key(label)
@@ -284,14 +278,6 @@ class BrandCatalog:
         if re.search(r'\bPro\b',label,re.I):return 'Pro 系列'
         if re.search(r'\bMars\b',label,re.I):return 'Mars 系列'
         return '数字系列' if re.search(r'\d',label) else '其他系列'
-
-    @staticmethod
-    def redmagic_china(version):
-        # Row-level "国行" is unreliable on this feed. Require explicit version-level China.
-        fields = [version.get(k,'') for k in ('version','romName','recoveryApiVersion','region')]
-        text = ' '.join(v for v in fields if isinstance(v,str))
-        overseas = r'Europe|America|Other\s+Regions|Asia|Global|International|\b(?:EEA|EU|GB|IN)\b|海外|国际|欧洲|北美|印度|台湾|香港'
-        return bool(re.search(r'\bChina\b|\bCN\b|中国大陆|国行',text,re.I)) and not re.search(overseas,text,re.I)
 
     @staticmethod
     def opus_versions(row):
@@ -311,10 +297,6 @@ class BrandCatalog:
         try:self.cache.put('public-brand',key,rows,fetched_at=stamp)
         except OSError as exc:self.notify('log',message=f'目录缓存未能保存：{exc}')
         return rows,stamp
-
-    @staticmethod
-    def domestic(row):
-        return row.get('region') in ('国行','国行版','中国','中国大陆','CN','China')
 
     def matched_model(self, model):
         return next((m for m in self.models(model['brand']) if m['codename']==model['codename']),None)
@@ -366,19 +348,19 @@ class BrandCatalog:
             else:
                 rows,stamp=self.opus_rows(matched['brand'],refresh)
                 for row in rows:
-                    if (not isinstance(row,dict) or row.get('brand')!=matched['brand'] or (matched['brand'] != '红魔' and not self.domestic(row))
+                    if (not isinstance(row,dict) or row.get('brand')!=matched['brand']
                             or device_key(device_label(str(row.get('deviceName','')),matched['brand']))!=device_key(matched['name'])):
                         continue
                     for version in self.opus_versions(row):
-                        if matched['brand'] == '红魔' and not self.redmagic_china(version):continue
                         raw=version['version']
-                        r=self.release(matched,raw,raw,website_only=True)
-                        if matched['brand'] == '红魔':r['region_policy']='version-china-v2'
+                        region=str(version.get('region') or ('' if matched['brand']=='红魔' else row.get('region','')))[:120]
+                        if matched['brand']=='红魔' and '·' in raw:region=raw.rsplit('·',1)[1].strip()[:120]
+                        r=self.release(matched,raw,(raw,region),website_only=True,source_region=region,catalog_policy='all-regions-v4')
                         r.update(date=str(version.get('releaseDate') or '—'),android=str(version.get('androidVersion') or '—'))
                         items.append(r)
             unique={}
             for row in items:
-                unique.setdefault((row['version'],row['kind']),row)
+                unique.setdefault((row['version'],row['kind'],row.get('source_region','')),row)
             # Device codes are not chronological (e.g. PD2218 vs PD2217).
             # Prefer a publication date when the source actually supplies one.
             def order(row):

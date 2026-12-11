@@ -114,9 +114,9 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(self.catalog.last_status['stale'])
         self.assertEqual(self.catalog.peek('models','一加')['fetched_at'], stamp)
 
-    def test_opus_public_catalog_only_and_china_filter(self):
+    def test_opus_public_catalog_all_regions(self):
         models = self.catalog.models('iQOO')
-        self.assertEqual(len(models), 1)
+        self.assertEqual(len(models), 2)
         releases = self.catalog.releases(models[0])
         self.assertEqual(len(releases), 2)
         self.assertTrue(all(r['website_only'] for r in releases))

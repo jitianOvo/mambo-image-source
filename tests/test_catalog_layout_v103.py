@@ -20,20 +20,19 @@ class CompleteRedmagicTests(unittest.TestCase):
         self.catalog.request=request
     def tearDown(self):self.temp.cleanup()
 
-    def test_all_source_devices_visible_without_inventing_domestic_packages(self):
+    def test_all_source_devices_and_versions_visible(self):
         models=self.catalog.models('红魔')
         self.assertEqual(len(models),25)
         self.assertEqual(len({m['codename'] for m in models}),25)
-        self.assertEqual(len([m for m in models if m['china_versions']]),2)
         groups=dict(grouped_models(models,'红魔'))
         self.assertEqual(len(groups['Air 系列']),2);self.assertEqual(len(groups['平板系列']),2)
         total=0
         for model in models:
             versions=self.catalog.releases(model)
-            self.assertEqual(bool(versions),bool(model['china_versions']))
-            self.assertTrue(all('China' in r['version'] for r in versions))
+            expected={v['version'] for row in self.rows if row['deviceName'].replace('REDMAGIC','红魔')==model['name'] for v in row['versions']}
+            self.assertEqual({r['version'] for r in versions},expected)
             total+=len(versions)
-        self.assertEqual(total,2);self.assertEqual(len(self.calls),1)
+        self.assertEqual(total,sum(len(r['versions']) for r in self.rows));self.assertEqual(len(self.calls),1)
 
     def test_v102_two_model_cache_is_not_reused(self):
         self.catalog.cache.put('brand-models','红魔/china-v2',[])
@@ -79,15 +78,14 @@ class CatalogSpaceTests(unittest.TestCase):
         self.p.tree.selection_set('1');self.p.selection_changed();self.root.update()
         self.assertFalse(self.p.task_area.winfo_ismapped())
 
-    def test_missing_china_firmware_is_explained_inside_table(self):
-        model=BrandCatalog.model('红魔','红魔 10 Air','Air 系列','opusrom',website_only=True,
-            region_policy='version-china-v2',catalog_scope='all-devices-v3',china_versions=0)
+    def test_empty_source_catalog_is_explained_inside_table(self):
+        model=BrandCatalog.model('红魔','红魔 10 Air','Air 系列','opusrom',website_only=True)
         self.p.models=[model]
         with patch.object(self.p,'launch'):
             self.p.select_brand('红魔')
         self.p.show_releases([]);self.root.update()
         self.assertTrue(self.p.empty_label.winfo_ismapped())
-        self.assertIn('暂无国行固件',self.p.empty_label['text'])
+        self.assertIn('暂无固件版本',self.p.empty_label['text'])
         self.assertEqual(str(self.p.extract_button['state']),'disabled')
         self.assertEqual(str(self.p.copy_button['state']),'disabled')
 
