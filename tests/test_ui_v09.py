@@ -44,12 +44,12 @@ class ModernUiTests(unittest.TestCase):
         release=BrandCatalog.release(model,'Android 13','v13')
         self.panel.show_releases([release])
         self.panel.handle({'event':'unavailable','partition':'init_boot','available':['boot'],
-                           'message':'此固件没有 init_boot 分区，请选择 boot；这不是下载故障'})
+                           'message':'此固件没有 init_boot 分区，请选择 boot'})
         self.panel.handle({'event':'exit','code':0})
         self.assertIsNone(self.panel.failure)
         self.assertEqual(self.panel.partition.get(),'boot')
         self.assertEqual(tuple(self.panel.part_combo['values']),('boot',))
-        self.assertIn('不是下载故障',self.panel.status.get())
+        self.assertIn('请选择 boot',self.panel.status.get())
         self.panel.selection_changed()
         self.assertEqual(tuple(self.panel.part_combo['values']),('boot',))
         other={**release,'version':'Other'}

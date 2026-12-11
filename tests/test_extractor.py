@@ -89,6 +89,7 @@ class Tests(unittest.TestCase):
                 self.assertEqual((Path(directory) / 'init_boot.img').read_bytes(), image)
                 self.assertLess(report['downloaded_response_body_bytes'], len(archive) // 2)
                 self.assertTrue(report['payload_partition_hash_verified'])
+                self.assertEqual({p.name for p in Path(directory).iterdir()}, {'init_boot.img'})
                 with self.assertRaises(FileExistsError):
                     self.run_fixture(archive, directory)
 
@@ -121,7 +122,7 @@ class Tests(unittest.TestCase):
             report = self.run_fixture(archive, directory, partition='boot')
             self.assertEqual(report['partition'], 'boot')
             self.assertEqual((Path(directory) / 'boot.img').read_bytes(), image)
-            self.assertTrue((Path(directory) / 'boot.extraction.json').is_file())
+            self.assertEqual({p.name for p in Path(directory).iterdir()}, {'boot.img'})
             self.assertFalse((Path(directory) / 'init_boot.img').exists())
 
     def test_two_partitions_same_directory(self):

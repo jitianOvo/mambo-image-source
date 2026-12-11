@@ -173,8 +173,7 @@ class OutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d,patch.object(extractor.urllib.request,'urlopen',transport(archive)),contextlib.redirect_stdout(io.StringIO()):
             extractor.extract('https://fixture.invalid/rom.zip',d,organized=True)
             files=list(Path(d).glob('*/*.img'));self.assertEqual(len(files),1);self.assertEqual(files[0].read_bytes(),image)
-            reports=list(Path(d).glob('*/*.extraction.json'));self.assertEqual(len(reports),1)
-            self.assertEqual(json.loads(reports[0].read_text(encoding='utf-8'))['extracted_by']['author'],'jitian')
+            self.assertEqual(list(files[0].parent.iterdir()),files)
             with self.assertRaises(FileExistsError):extractor.extract('https://fixture.invalid/rom.zip',d,organized=True)
 
 

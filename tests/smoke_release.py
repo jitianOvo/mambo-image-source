@@ -40,6 +40,7 @@ def main():
                 folders.append(output.parent)
         finally:server.shutdown();server.server_close()
         assert folders[0]==folders[1] and folders[0].parent==base/'outputs'
+        assert {p.name for p in folders[0].iterdir()}=={'boot.img','init_boot.img'}
     print('PASS: standalone Tk, bundled notes, one-time acknowledgement, UTF-8 workers, 4 catalog models, bundled aria2, boot/init_boot hashes, one output folder')
 
 

@@ -29,7 +29,7 @@ class PartitionUnavailable(ValueError):
     def __init__(self,partition,available):
         self.partition,self.available=partition,available
         self.message=f'此固件没有 {partition} 分区'
-        if partition=='init_boot' and 'boot' in available:self.message+='，请选择 boot；这不是下载故障'
+        if partition=='init_boot' and 'boot' in available:self.message+='，请选择 boot'
         super().__init__(f'Expected exactly one {partition} partition; available: '+', '.join(available))
 
 
@@ -292,8 +292,7 @@ def _extract(url, out, budget, partition, notify, remote_factory, organized=Fals
         raise ValueError('下载预算必须在 1 字节至 1024 MiB 之间')
     out = Path(out).resolve()
     output = out / f'{partition}.img'
-    report_path = out / f'{partition}.extraction.json'
-    if not organized and (output.exists() or report_path.exists()):
+    if not organized and output.exists():
         raise FileExistsError('Output already exists; originals will not be overwritten')
     notify('phase', message='读取远程 ZIP 目录与分区清单…')
     remote = remote_factory(url, budget, notify)
@@ -304,8 +303,7 @@ def _extract(url, out, budget, partition, notify, remote_factory, organized=Fals
         identity=firmware_identity(metadata)
         out=firmware_folder(out,identity['model'],identity['version'])
         output=out/f'{partition}.img'
-        report_path=out/f'{partition}.extraction.json'
-        if output.exists() or report_path.exists():
+        if output.exists():
             raise FileExistsError('Output already exists; originals will not be overwritten')
     manifest_length, manifest_data = data['manifest_length'], data['manifest_data']
     block_size, partitions, data_start = data['block_size'], data['partitions'], data['data_start']
@@ -403,8 +401,6 @@ def _extract(url, out, budget, partition, notify, remote_factory, organized=Fals
     if hashlib.sha256(temporary.read_bytes()).digest() != expected_hash:
         raise ValueError('Saved image SHA-256 mismatch')
     temporary.rename(output)
-    with report_path.open('x', encoding='utf-8') as stream:
-        json.dump(report, stream, ensure_ascii=False, indent=2)
     notify('done', value=100, output=str(output), size=size, sha256=actual_hash.hex(),
            downloaded=remote.total, message=f'{partition}.img 提取完成，SHA-256 校验通过')
     return report

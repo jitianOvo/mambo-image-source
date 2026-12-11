@@ -643,7 +643,7 @@ class XiaomiPanel(ttk.Frame):
             self.mirrors.item(url, values=(name, speed, state))
         elif kind == 'ranked':
             self.status.set('已选好下载线路')
-            self.download_summary.set('线路检查完成 · 未下载整包')
+            self.download_summary.set('线路检查完成')
         elif kind == 'phase':
             self.status.set('正在选择下载线路…' if '探测' in message else '正在准备…')
         elif kind == 'engine':
@@ -688,7 +688,7 @@ class XiaomiPanel(ttk.Frame):
             else:
                 self.result = event
                 self.status.set('直链已复制')
-                self.download_summary.set('ROM 链接已复制 · 未下载整包')
+                self.download_summary.set('ROM 链接已复制')
         elif kind == 'done':
             self.result = event
             self.status.set('已完成，可打开保存位置')

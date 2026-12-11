@@ -19,19 +19,17 @@ USAGE='''1. 选固件
 在「固件目录」选择品牌、机型和系统版本。已有完整下载链接时，使用「直链解析」。
 
 2. 下载镜像
-选择 boot 或 init_boot，再点「下载分区」。没有 init_boot 的固件会提示选择存在的分区，不是下载故障。
+选择 boot 或 init_boot，再点「下载分区」。没有 init_boot 的固件会提示选择存在的分区。
 
 3. 查找文件
 统一保存在：outputs / 机型_系统版本 / boot.img 或 init_boot.img。
-同一机型、同一版本的两个镜像放在一起，不再套多层目录。同名文件不会被覆盖；需重下时先移动原文件。
+同一机型、同一版本的两个镜像放在一起。同名文件不会被覆盖；需重下时先移动原文件。
 
 4. 下载整包
 点「复制ROM链接」，交给浏览器或下载工具。软件本身只读取分区所需数据，不下载整个 ROM。
 
 5. 更新软件
-「检查更新」可查看 GitHub Release 更新日志。可以跳过本版，也可以下载并更新。下载校验后再选择「立即重启」。新版正常启动后才清理旧程序，下载的镜像和设置不会被删除。
-
-每个版本的更新日志首次进入时展示一次；点「我知道了」后不再自动显示。'''
+「检查更新」可查看 GitHub Release 更新日志。可以跳过本版，也可以下载并更新。下载校验后再选择「立即重启」。新版正常启动后才清理旧程序，下载的镜像和设置不会被删除。'''
 
 
 class AppServices:
@@ -129,7 +127,7 @@ class AppServices:
             self.announcement_timer=self.root.after(2000,self.show_version_notes);return
         if self.welcome and self.welcome.winfo_exists():self.welcome.lift();return
         w,body=self.dialog('本次更新',540,420);self.welcome=w
-        self.header(body,'本次更新 · '+VERSION,NAME+' · 每个版本仅提示一次')
+        self.header(body,'本次更新 · '+VERSION,NAME)
         self.announcement_text=self.notes_area(body,self.current_notes())
         footer=ttk.Frame(body);footer.pack(side='bottom',fill='x',before=self.announcement_text.master,pady=(12,0))
         ttk.Label(footer,text=AUTHOR_LINE,style='Muted.TLabel').pack(anchor='w',pady=(0,2))
@@ -189,7 +187,7 @@ class AppServices:
         self.update_notes_text=self.notes_area(body,notes)
         footer=ttk.Frame(body);footer.pack(side='bottom',fill='x',before=self.update_notes_text.master)
         self.progress=ttk.Progressbar(footer,maximum=100);self.progress.pack(fill='x',pady=(14,7))
-        self.detail=tk.StringVar(value='已通过发布签名校验' if FROZEN else '源码运行中：请从 Release 下载单文件版，工程文件不会被覆盖')
+        self.detail=tk.StringVar(value=('等待重启' if self.ready_job else '等待下载') if FROZEN else '源码版请在发布页下载更新')
         ttk.Label(footer,textvariable=self.detail,wraplength=510).pack(anchor='w')
         actions=ttk.Frame(footer);actions.pack(fill='x',pady=(14,0))
         self.install_button=ttk.Button(actions,text='立即重启' if self.ready_job else '下载并更新',style='Accent.TButton',command=self.restart if self.ready_job else self.download)

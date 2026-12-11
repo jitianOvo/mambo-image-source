@@ -98,7 +98,7 @@ class AnnouncementTests(unittest.TestCase):
     def test_once_per_version_even_if_legacy_welcome_hidden(self):
         self.s.preferences.set(welcome_hidden=True,acknowledged_version='1.0.1')
         self.s.show_version_notes();self.assertIsNotNone(self.s.welcome)
-        self.assertIn('红魔',self.s.announcement_text.get('1.0','end'))
+        self.assertEqual(self.s.announcement_text.get('1.0','end').strip(),plain_notes(bundled_notes()).strip())
         self.s.ack_button.invoke();self.assertEqual(self.s.preferences.get('acknowledged_version'),VERSION)
         self.s.preferences=Preferences(self.s.preferences.path)
         self.s.show_version_notes();self.assertIsNone(self.s.welcome)
@@ -108,7 +108,7 @@ class AnnouncementTests(unittest.TestCase):
         self.s.preferences.set(installed_release_notes={'version':VERSION,'notes':'来自 Release 的更新日志'})
         self.s.show_version_notes();self.assertIn('来自 Release',self.s.announcement_text.get('1.0','end'))
         self.s.preferences.set(installed_release_notes={'version':'9.0.0','notes':'其他版本'})
-        self.assertNotIn('其他版本',self.s.current_notes());self.assertIn('红魔',self.s.current_notes())
+        self.assertNotIn('其他版本',self.s.current_notes());self.assertEqual(self.s.current_notes(),bundled_notes())
 
     def test_downloaded_notes_persist_for_new_process(self):
         self.s.available={'version':'1.1.0','notes':'更新后的日志'};self.s.show_update()
@@ -128,7 +128,7 @@ class AnnouncementTests(unittest.TestCase):
     def test_plain_notes_and_single_bundled_version(self):
         self.assertEqual(plain_notes('## 更新\n- **更快**'),'更新\n• 更快')
         self.assertNotIn('恶意',plain_notes('<p>正常</p><script>恶意</script>',html=True))
-        self.assertNotIn('1.0.0',bundled_notes());self.assertIn('红魔',bundled_notes())
+        self.assertNotIn('1.0.0',bundled_notes());self.assertTrue(bundled_notes().strip())
 
 
 if __name__=='__main__':unittest.main()

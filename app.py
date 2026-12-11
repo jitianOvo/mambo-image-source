@@ -1,4 +1,4 @@
-"""曼波镜像源 1.0.4 — Tkinter desktop entry point."""
+"""曼波镜像源 1.0.5 — Tkinter desktop entry point."""
 import json
 import os
 import queue
@@ -55,18 +55,18 @@ class App:
         self.partition = tk.StringVar(value='init_boot')
         self.output = tk.StringVar(value=str(ROOT / 'outputs'))
         self.budget = tk.StringVar(value='256')
-        self.status = tk.StringVar(value='粘贴链接后开始')
+        self.status = tk.StringVar(value='')
         self.downloaded = tk.StringVar(value='0 MB')
         self.archive_size = tk.StringVar(value='—')
         self.result_text = tk.StringVar()
-        self.info_text = tk.StringVar(value='小米 · 红米 · 一加 · 真我 · OPPO · 魅族 · vivo · iQOO')
+        self.info_text = tk.StringVar(value='')
         root.title(f'{NAME} · v{VERSION}')
         apply_window_icon(root)
         root.geometry('1180x800')
         root.minsize(1080, 740)
         root.configure(bg='#f3f6fa')
         root.protocol('WM_DELETE_WINDOW', self.on_close)
-        self.download_summary = tk.StringVar(value="准备就绪")
+        self.download_summary = tk.StringVar(value='')
         self.meter = TransferMeter()
         self.engine_directory = None
         self.unavailable = None
@@ -143,7 +143,7 @@ class App:
     def link_changed(self, *_):
         self.parsed_info = None
         self.parsed_url = None
-        self.info_text.set('小米 · 红米 · 一加 · 真我 · OPPO · 魅族 · vivo · iQOO')
+        self.info_text.set('')
         if self.process is None:
             self.set_busy(False)
 
@@ -282,7 +282,7 @@ class App:
             self.parsed_url = self.task_url
             names = [p['name'] for p in event['partitions'] if p['supported']]
             if 'init_boot' not in [p['name'] for p in event['partitions']] and 'boot' in names:
-                self.result_text.set('此固件没有 init_boot，已列出 boot；这不是下载故障。')
+                self.result_text.set('此固件没有 init_boot，请选择 boot。')
             if self.partition.get() not in names and names:
                 self.partition.set('init_boot' if 'init_boot' in names else names[0])
             identity = ' · '.join(v for v in (event['brand'], event['model'], event['version']) if v)
