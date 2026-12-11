@@ -19,7 +19,8 @@ from pathlib import Path
 from downloader import request, range_response, NETWORK_ERRORS
 
 ROOT=Path(__file__).resolve().parent
-TEMP_ROOT=ROOT/'cache'/'aria2'
+from runtime_paths import CACHE_DIR
+TEMP_ROOT=CACHE_DIR/'aria2'
 CHUNK=1024*1024
 
 

@@ -275,16 +275,16 @@ def inspect_url(url, budget=32*1024*1024, notify=console_event, remote_factory=R
         return result
 
 
-def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=console_event, remote_factory=Remote):
+def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=console_event, remote_factory=Remote, organized=False):
     opened=[]
     def factory(*args):
         remote=remote_factory(*args);opened.append(remote);return remote
-    try:return _extract(url,out,budget,partition,notify,factory)
+    try:return _extract(url,out,budget,partition,notify,factory,organized)
     finally:
         for remote in opened:remote.close()
 
 
-def _extract(url, out, budget, partition, notify, remote_factory):
+def _extract(url, out, budget, partition, notify, remote_factory, organized=False):
     url = validate_url(url)
     if partition not in ('boot', 'init_boot'):
         raise ValueError('分区仅支持 boot / init_boot')
@@ -293,12 +293,20 @@ def _extract(url, out, budget, partition, notify, remote_factory):
     out = Path(out).resolve()
     output = out / f'{partition}.img'
     report_path = out / f'{partition}.extraction.json'
-    if output.exists() or report_path.exists():
+    if not organized and (output.exists() or report_path.exists()):
         raise FileExistsError('Output already exists; originals will not be overwritten')
     notify('phase', message='读取远程 ZIP 目录与分区清单…')
     remote = remote_factory(url, budget, notify)
     data = read_payload(remote)
     payload, metadata, payload_start = data['payload'], data['metadata'], data['payload_start']
+    if organized:
+        from output_layout import firmware_folder
+        identity=firmware_identity(metadata)
+        out=firmware_folder(out,identity['model'],identity['version'])
+        output=out/f'{partition}.img'
+        report_path=out/f'{partition}.extraction.json'
+        if output.exists() or report_path.exists():
+            raise FileExistsError('Output already exists; originals will not be overwritten')
     manifest_length, manifest_data = data['manifest_length'], data['manifest_data']
     block_size, partitions, data_start = data['block_size'], data['partitions'], data['data_start']
     selected = [p for p in partitions if one(p, 1) == partition.encode('ascii')]
@@ -376,7 +384,9 @@ def _extract(url, out, budget, partition, notify, remote_factory):
         raise ValueError('Partition SHA-256 mismatch; no image written')
     if result[:8] != b'ANDROID!':
         raise ValueError('Invalid Android boot image magic')
-    report = {'url': report_url(url), 'archive_size': remote.size, 'etag': remote.etag,
+    from app_info import NAME, VERSION, AUTHOR, QQ, REPOSITORY_URL
+    report = {'extracted_by': {'application':NAME,'version':VERSION,'author':AUTHOR,'qq':QQ,'repository':REPOSITORY_URL},
+              'url': report_url(url), 'archive_size': remote.size, 'etag': remote.etag,
               'downloaded_response_body_bytes': remote.total, 'partition': partition,
               'image_size': size, 'sha256': actual_hash.hex(),
               'payload_partition_hash_verified': True,
@@ -409,6 +419,7 @@ def main():
     parser.add_argument('--json-events', action='store_true', help='输出 GUI 使用的 JSON 事件流')
     parser.add_argument('--inspect', action='store_true', help='只解析机型、版本和分区，不下载镜像')
     parser.add_argument('--engine',choices=('auto','builtin'),default='auto',help='auto 优先 aria2')
+    parser.add_argument('--organized-output',action='store_true',help='统一保存到机型_系统版本文件夹')
     args = parser.parse_args()
     if not 1 <= args.max_download_mib <= 1024:
         parser.error('--max-download-mib must be between 1 and 1024')
@@ -427,7 +438,7 @@ def main():
         else:
             from aria_engine import accelerated_class
             factory=accelerated_class(Remote) if args.engine=='auto' else Remote
-            extract(args.url, args.output, args.max_download_mib * 1024 * 1024, args.partition, notify,remote_factory=factory)
+            extract(args.url, args.output, args.max_download_mib * 1024 * 1024, args.partition, notify,remote_factory=factory,organized=args.organized_output)
     except PartitionUnavailable as exc:
         notify('unavailable',partition=exc.partition,available=exc.available,message=exc.message)
         return 0

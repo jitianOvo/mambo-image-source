@@ -6,6 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
+from runtime_paths import CACHE_DIR
 
 # Initial order came from small-sample checks on three devices; runtime failures trigger failover.
 PREFERRED_HOSTS = (
@@ -40,7 +41,7 @@ def atomic_json(path, value):
 class SourceHealth:
     def __init__(self, path=None, notify=lambda *a, **k: None, clock=time.time):
         self.path = Path(path or os.environ.get('MAMBO_SOURCE_HEALTH') or
-                         Path(__file__).resolve().parent / 'cache' / 'source-health.json')
+                         CACHE_DIR / 'source-health.json')
         self.notify, self.clock = notify, clock
         self.data = {'version': 1, 'urls': {}, 'hosts': {}}
         if self.path.exists():

@@ -4,6 +4,7 @@ import ctypes
 import tkinter as tk
 from tkinter import ttk
 import sv_ttk
+from app_info import VERSION
 
 BACKGROUND='#eef2fa'
 INK='#23314d'
@@ -97,6 +98,6 @@ def hero(parent,image):
         canvas.create_image(56,44,image=image)
         canvas.create_text(112,31,text='曼波镜像源',anchor='w',fill=INK,font=('Microsoft YaHei UI',22,'bold'))
         canvas.create_text(114,61,text='固件随手找 · 镜像轻松取',anchor='w',fill='#697d9e',font=('Microsoft YaHei UI',10))
-        canvas.create_text(event.width-28,43,text='0.9.0',anchor='e',fill='#6884ac',font=('Segoe UI',12))
+        canvas.create_text(event.width-28,43,text=VERSION,anchor='e',fill='#6884ac',font=('Segoe UI',12))
     canvas.bind('<Configure>',paint)
     return canvas

@@ -1,4 +1,4 @@
-"""曼波镜像源 0.9.0 — Tkinter desktop entry point."""
+"""曼波镜像源 1.0.0 — Tkinter desktop entry point."""
 import json
 import os
 import queue
@@ -18,7 +18,10 @@ from download_status import download_text, TransferMeter
 from aria_engine import stop_process, cleanup_job
 from app_icons import ASSETS, apply_window_icon, set_app_id
 
-ROOT = Path(__file__).resolve().parent
+from runtime_paths import APP_DIR, worker_command
+from output_layout import firmware_folder
+from app_info import VERSION, NAME
+ROOT = APP_DIR
 CST = timezone(timedelta(hours=8))
 
 
@@ -28,8 +31,8 @@ def make_command(url, output, partition, budget):
         raise ValueError('请选择 boot 或 init_boot 分区')
     if not 1 <= int(budget) <= 1024:
         raise ValueError('下载预算应为 1–1024 MiB')
-    return [sys.executable, '-u', str(ROOT / 'extractor.py'), url, '-o', str(output),
-            '-p', partition, '--max-download-mib', str(budget), '--json-events']
+    return worker_command('extractor', url, '-o', str(output), '-p', partition,
+                          '--max-download-mib', str(budget), '--json-events', '--organized-output')
 
 
 class App:
@@ -57,7 +60,7 @@ class App:
         self.archive_size = tk.StringVar(value='—')
         self.result_text = tk.StringVar()
         self.info_text = tk.StringVar(value='小米 · 红米 · 一加 · 真我 · OPPO · 魅族 · vivo · iQOO')
-        root.title('曼波镜像源 · v0.9.0')
+        root.title(f'{NAME} · v{VERSION}')
         apply_window_icon(root)
         root.geometry('1180x800')
         root.minsize(1080, 740)
@@ -69,6 +72,8 @@ class App:
         self.unavailable = None
         self.transfer_total = 0
         self._build()
+        from app_services import AppServices
+        self.services=AppServices(self)
         mica_titlebar(root)
         self.url.trace_add('write', self.link_changed)
         root.bind('<Control-Return>', lambda event: self.catalog_panel.selected_task('extract') if self.notebook.index('current') == 0 else self.start())
@@ -174,7 +179,7 @@ class App:
             url = validate_url(self.url.get())
             output = None
             if inspect_only:
-                command = [sys.executable, '-u', str(ROOT / 'extractor.py'), url, '--inspect', '--json-events']
+                command = worker_command('extractor', url, '--inspect', '--json-events')
             else:
                 if not self.output.get().strip():
                     raise ValueError('请选择输出目录')
@@ -185,7 +190,7 @@ class App:
                 if self.parsed_info is not None and self.parsed_url == url:
                     if not any(p['name'] == partition and p['supported'] for p in self.parsed_info['partitions']):
                         raise ValueError('当前固件不支持下载此分区')
-                output = base / f'{datetime.now(CST):%Y%m%d_%H%M%S_%f}_{partition}'
+                output = base
                 command = make_command(url, output, partition, int(self.budget.get()))
                 base.mkdir(parents=True, exist_ok=True)
             env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
@@ -267,6 +272,7 @@ class App:
             self.failure = message
         elif kind == 'done':
             self.result = event
+            self.current_output = Path(event['output']).parent
             self.downloaded.set(f'{event["downloaded"]/1048576:.1f} MiB')
             self.download_summary.set(f'镜像 {event["size"]/1048576:.1f} MiB · 已接收 {event["downloaded"]/1048576:.1f} MiB · 校验通过')
         elif kind == 'parsed' and not self.cancelled:
@@ -355,12 +361,13 @@ class App:
             self.append_log(f'打开目录失败：{exc}')
 
     def on_close(self):
-        if self.process is not None or self.catalog_panel.process is not None:
+        if self.process is not None or self.catalog_panel.process is not None or self.services.downloading:
             if not messagebox.askyesno('停止任务', '任务仍在运行，停止并退出？', parent=self.root):
                 return
             self.closing = True
             self.cancel()
             self.catalog_panel.cancel()
+            self.services.cancel.set()
             self.root.after(100, self.finish_close)
         else:
             self.finish_close()
@@ -368,20 +375,32 @@ class App:
     def finish_close(self):
         if self.destroyed:
             return
-        if self.process is not None or self.catalog_panel.process is not None:
+        if self.process is not None or self.catalog_panel.process is not None or self.services.downloading:
             self.root.after(100, self.finish_close)
             return
         self.catalog_panel.dispose()
+        self.services.shutdown()
         self.root.after_cancel(self.timer)
         self.root.update_idletasks()
         self.destroyed = True
         self.root.destroy()
 
 
-def main():
+def main(updated_from=None):
     set_app_id()
     root = tk.Tk()
-    App(root)
+    app=App(root)
+    def start():
+        if updated_from:
+            from update_install import acknowledge,cleanup_installed
+            acknowledge(updated_from)
+            def clean(attempt=0):
+                try:done=cleanup_installed(updated_from)
+                except OSError:done=False
+                if not done and attempt<15:root.after(2000,lambda:clean(attempt+1))
+            root.after(2000,clean)
+        app.services.start()
+    root.after(100,start)
     root.mainloop()
 
 

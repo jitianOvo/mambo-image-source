@@ -21,7 +21,9 @@ from download_status import download_text, TransferMeter
 from aria_engine import stop_process, cleanup_job
 from presentation import grouped_models, model_info, matches_firmware, friendly_error
 
-ROOT = Path(__file__).resolve().parent
+from runtime_paths import APP_DIR, CACHE_DIR, worker_command
+from output_layout import firmware_folder
+ROOT = APP_DIR
 
 
 class XiaomiPanel(ttk.Frame):
@@ -64,7 +66,7 @@ class XiaomiPanel(ttk.Frame):
         self.filter_text.trace_add('write', lambda *_: self.filter_models())
         self.firmware_query.trace_add('write', lambda *_: self.render_releases())
         saved = self.catalog.peek('models')
-        snapshot = ROOT / 'cache' / 'phones.json'
+        snapshot = CACHE_DIR / 'phones.json'
         if saved:
             self.models = saved['data']
             self.filter_models()
@@ -202,7 +204,7 @@ class XiaomiPanel(ttk.Frame):
     def append(self, text):
         # Raw diagnostics belong in a local file, not on the user-facing screen.
         try:
-            path = ROOT / 'cache' / 'activity.log'
+            path = CACHE_DIR / 'activity.log'
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.exists() and path.stat().st_size > 2 * 1024 * 1024:
                 path.replace(path.with_suffix('.previous.log'))
@@ -468,8 +470,7 @@ class XiaomiPanel(ttk.Frame):
             self.status.set('请选择保存位置')
             return
         partition = self.partition.get()
-        folder = Path(self.output.get()).expanduser().resolve() / release.get('folder', release['codename']) / re.sub(r'[^A-Za-z0-9_.-]', '_', release['version']) / release['kind']
-        folder = folder / f'{partition}_{time.time_ns()}'
+        folder = firmware_folder(self.output.get(), release.get('model') or release['codename'], release['version'])
         self.current_output = folder
         self.launch(action, {'release': release, 'output': str(folder), 'partition': partition, 'budget': 256})
 
@@ -486,11 +487,11 @@ class XiaomiPanel(ttk.Frame):
         if self.process is not None:
             return
         try:
-            jobs = ROOT / 'cache' / 'jobs'
+            jobs = CACHE_DIR / 'jobs'
             jobs.mkdir(parents=True, exist_ok=True)
             self.task_file = jobs / f'{time.time_ns()}.json'
             self.task_file.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
-            args = [sys.executable, '-u', str(ROOT / 'xiaomi_worker.py'), action, '--input', str(self.task_file)]
+            args = worker_command('xiaomi_worker', action, '--input', str(self.task_file))
             self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 encoding='utf-8', errors='replace', cwd=ROOT, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -544,7 +545,7 @@ class XiaomiPanel(ttk.Frame):
             self.mirrors.delete(*self.mirrors.get_children())
             self.merge_models(event['data'], event.get('brand') or self.brand.get())
             self.filter_models()
-            path = ROOT / 'cache' / 'phones.json'
+            path = CACHE_DIR / 'phones.json'
             try:
                 atomic_json(path, [row for row in self.models if not row.get('provider')])
             except OSError as exc:

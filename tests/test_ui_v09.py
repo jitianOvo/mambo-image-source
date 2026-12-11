@@ -25,7 +25,8 @@ class ModernUiTests(unittest.TestCase):
         for name in ('TButton','Accent.TButton','TRadiobutton','TNotebook.Tab'):
             self.assertNotIn('focus',repr(style.layout(name)).lower())
         self.assertEqual(self.panel.copy_button['text'],'复制ROM链接')
-        self.assertIn('0.9.0',self.root.title())
+        from app_info import VERSION
+        self.assertIn(VERSION,self.root.title())
 
     def test_both_pages_show_numeric_progress_and_rate(self):
         event={'event':'download','engine':'aria2','completed':4*1048576,'total':8*1048576,

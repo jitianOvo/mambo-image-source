@@ -16,7 +16,8 @@ from source_health import atomic_json
 
 BASE = 'https://xiaomirom.com'
 SERIES = BASE + '/series/'
-CACHE = Path(os.environ.get('MAMBO_CATALOG_CACHE', str(Path(__file__).resolve().parent / 'cache' / 'catalog')))
+from runtime_paths import CACHE_DIR
+CACHE = Path(os.environ.get('MAMBO_CATALOG_CACHE', str(CACHE_DIR / 'catalog')))
 
 
 class Node:

@@ -1,3 +1,4 @@
 # Required only for REPLACE_ZSTD OTA partitions; tested with this version.
 zstandard==0.23.0
 sv-ttk==2.6.1
+cryptography==51.0.1

@@ -3,6 +3,8 @@
 /outputs/
 /archive/
 /tools/aria2/
+/.venv-build/
+/release/
 *.img
 *.zip
 *.tgz
@@ -40,6 +42,8 @@ Thumbs.db
 # Keep historical local reports private; publish only reader-facing docs
 /docs/*
 !/docs/DEVELOPMENT.md
+!/docs/USAGE.md
+!/docs/RELEASING.md
 !/docs/CHANGELOG.md
 !/docs/SOURCES.md
 !/docs/screenshot.png
