@@ -76,7 +76,9 @@ class RedmagicCatalogTests(unittest.TestCase):
             self.assertFalse(self.catalog.redmagic_china({'version':name}))
         self.assertFalse(self.catalog.redmagic_china({'version':'V1 · China','romName':'V1 · Global'}))
         self.rows[0]['versions']=[{'version':'V1'}]
-        self.assertEqual(len(self.catalog.models('红魔')),1)
+        models=self.catalog.models('红魔')
+        self.assertEqual(len(models),2)
+        self.assertEqual(self.catalog.releases(next(m for m in models if m['china_versions']==0)),[])
 
     def test_old_cache_and_overseas_release_cache_rejected(self):
         models=self.catalog.models('红魔');model=models[0]
@@ -84,7 +86,7 @@ class RedmagicCatalogTests(unittest.TestCase):
         self.catalog.cache.put('brand-releases',self.catalog._cache_key('releases',model),versions)
         self.assertIsNone(self.catalog.peek('releases',model))
         model.pop('region_policy')
-        self.catalog.cache.put('brand-models','红魔/china-v2',[model])
+        self.catalog.cache.put('brand-models','红魔/devices-v3',[model])
         self.assertIsNone(self.catalog.peek('models','红魔'))
 
 

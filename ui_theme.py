@@ -37,7 +37,7 @@ def apply_theme(root):
     style.configure('Horizontal.TProgressbar',thickness=7)
     style.configure('Treeview',background='#ffffff',fieldbackground='#ffffff',borderwidth=0,rowheight=32)
     style.configure('Devices.Treeview',rowheight=31)
-    style.configure('Firmware.Treeview',rowheight=37)
+    style.configure('Firmware.Treeview',rowheight=32)
     style.configure('Treeview.Heading',font=('Microsoft YaHei UI',9),padding=(8,9))
     style.layout('Treeview.Heading',[('Treeheading.padding',{'sticky':'nswe','children':[
         ('Treeheading.text',{'sticky':'we'})]})])

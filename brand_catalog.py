@@ -136,7 +136,7 @@ class BrandCatalog:
     def _cache_key(self, kind, item):
         if kind == 'models':
             brand = item if isinstance(item, str) else item['brand']
-            return brand + ('/china-v2' if brand == '红魔' else '')
+            return brand + ('/devices-v3' if brand == '红魔' else '')
         return item['brand'] + '/' + item['codename'] + ('/china-v2' if item['brand'] == '红魔' else '')
 
     def peek(self, kind, item, stale=True):
@@ -171,6 +171,9 @@ class BrandCatalog:
                     return None
                 elif expected == 'opusrom' and row.get('website_only') is not True:
                     return None
+            if brand == '红魔' and kind == 'models' and (row.get('catalog_scope') != 'all-devices-v3' or
+                    not isinstance(row.get('china_versions'),int) or isinstance(row.get('china_versions'),bool) or row['china_versions']<0):
+                return None
             if brand == '红魔' and (row.get('region_policy') != 'version-china-v2' or
                     (kind == 'releases' and not self.redmagic_china({'version': row['version']}))):
                 return None
@@ -253,11 +256,10 @@ class BrandCatalog:
                     if not isinstance(row,dict) or row.get('brand') != brand or not isinstance(row.get('deviceName'),str):
                         continue
                     versions = self.opus_versions(row)
-                    if not any(self.redmagic_china(v) for v in versions):
-                        continue
                     label = device_label(row['deviceName'],brand)
-                    grouped.setdefault(device_key(label),self.model(brand,label,'Pro 系列' if 'pro' in label.lower() else '其他系列',
-                        'opusrom',website_only=True,region_policy='version-china-v2'))
+                    row_model = grouped.setdefault(device_key(label),self.model(brand,label,self.redmagic_series(label),
+                        'opusrom',website_only=True,region_policy='version-china-v2',catalog_scope='all-devices-v3',china_versions=0))
+                    row_model['china_versions'] += sum(bool(self.redmagic_china(v)) for v in versions)
                 return list(grouped.values()), stamp
             summary = public_script_json(self.request(OPUS_BASE+'/data/summary.js',script=True),summary=True)
             devices = summary.get('devices')
@@ -274,6 +276,14 @@ class BrandCatalog:
                                                     website_only=True))
             return list(grouped.values())
         return self.cached('models',brand,refresh,build)
+
+    @staticmethod
+    def redmagic_series(label):
+        if re.search(r'tablet|平板',label,re.I):return '平板系列'
+        if re.search(r'\bAir\b',label,re.I):return 'Air 系列'
+        if re.search(r'\bPro\b',label,re.I):return 'Pro 系列'
+        if re.search(r'\bMars\b',label,re.I):return 'Mars 系列'
+        return '数字系列' if re.search(r'\d',label) else '其他系列'
 
     @staticmethod
     def redmagic_china(version):

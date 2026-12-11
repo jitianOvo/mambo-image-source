@@ -1,4 +1,4 @@
-"""曼波镜像源 1.0.2 — Tkinter desktop entry point."""
+"""曼波镜像源 1.0.3 — Tkinter desktop entry point."""
 import json
 import os
 import queue

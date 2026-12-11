@@ -12,9 +12,9 @@ class RedmagicTests(unittest.TestCase):
   self.root=tk.Tk();self.root.withdraw();self.app=App(self.root);self.panel=self.app.catalog_panel
  def tearDown(self):self.app.on_close();self.env.stop();self.temp.cleanup()
  def test_redmagic_uses_third_party_china_models_and_website_action(self):
-  model=BrandCatalog.model('红魔','红魔 11 Pro','Pro 系列','opusrom',website_only=True,region_policy='version-china-v2')
+  model=BrandCatalog.model('红魔','红魔 11 Pro','Pro 系列','opusrom',website_only=True,region_policy='version-china-v2',catalog_scope='all-devices-v3',china_versions=1)
   release=BrandCatalog.release(model,'V11.0.15MR3 · China','cn',website_only=True,region_policy='version-china-v2')
-  self.panel.catalog.brands.cache.put('brand-models','红魔/china-v2',[model])
+  self.panel.catalog.brands.cache.put('brand-models','红魔/devices-v3',[model])
   with patch.object(self.panel,'launch'):
    self.panel.select_brand('红魔')
   self.panel.show_releases([release])

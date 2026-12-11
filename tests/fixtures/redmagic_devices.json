@@ -1,0 +1,310 @@
+[
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 10 Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V11.0.05MR · North America, Asia, and Other Regions",
+        "releaseDate": "2026-07-09"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 10S Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V11.0.05MR · North America, Asia, and Other Regions",
+        "releaseDate": "2026-07-09"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 11 Air",
+    "series": "Air",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V11.0.10 · Europe",
+        "releaseDate": "2026-03-04"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 3",
+    "series": "数字",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V212 · Europe & Asia",
+        "releaseDate": "2020-06-01"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 3S",
+    "series": "数字",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V217 · Europe & Asia",
+        "releaseDate": "2021-09-09"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 5G",
+    "series": "其他",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V870 · North America & Asia",
+        "releaseDate": "2022-11-03"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 5G Lite",
+    "series": "Lite",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V214",
+        "releaseDate": "2026-12-06"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 5S",
+    "series": "数字",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V870 · North America & Asia",
+        "releaseDate": "2022-11-03"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 6",
+    "series": "数字",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V704 · North America & Asia",
+        "releaseDate": "2023-07-24"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 6 Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V703 · North America & Asia",
+        "releaseDate": "2023-04-27"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 6R",
+    "series": "其他",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V807 · Europe",
+        "releaseDate": "2023-01-09"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 6S Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V804 · Europe",
+        "releaseDate": "2023-08-21"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 7",
+    "series": "数字",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V712 · Europe",
+        "releaseDate": "2025-01-21"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 7 Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V710 · Europe",
+        "releaseDate": "2024-07-17"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 7S Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V713 · Europe",
+        "releaseDate": "2025-01-21"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 8 Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V448 · Europe",
+        "releaseDate": "2024-04-19"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 8S Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V812 · North America & Asia",
+        "releaseDate": "2023-11-07"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 9 Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V10.0.7 EEA · Europe",
+        "releaseDate": "2026-02-04"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 9S Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V10.0.4 · North America, Asia, and Other Regions",
+        "releaseDate": "2025-05-13"
+      },
+      {
+        "version": "V9.5.23 · China",
+        "releaseDate": "2025-02-10"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC Astra Gaming Tablet",
+    "series": "平板",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V10.5.14 · Europe",
+        "releaseDate": "2026-02-04"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC Mars",
+    "series": "特别款",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V207 · Europe & Asia",
+        "releaseDate": "2019-10-28"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC Nova Gaming Tablet",
+    "series": "平板",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V11.0.06 · Europe",
+        "releaseDate": "2026-11-20"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 11S Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V11.5.05MR1 · North America, Asia, and Other Regions",
+        "releaseDate": "2026-07-02"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 11 Pro",
+    "series": "Pro",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V11.0.16MR1 · Europe",
+        "releaseDate": "2026-03-06"
+      },
+      {
+        "version": "V11.0.15MR3 · China",
+        "releaseDate": "2026-03-06"
+      }
+    ]
+  },
+  {
+    "brand": "红魔",
+    "deviceName": "REDMAGIC 10 Air",
+    "series": "Air",
+    "region": "国行",
+    "versions": [
+      {
+        "version": "V11.0.07 · North America, Asia, and Other Regions",
+        "releaseDate": "2026-07-02"
+      }
+    ]
+  }
+]

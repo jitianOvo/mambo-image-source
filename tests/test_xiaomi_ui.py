@@ -262,9 +262,14 @@ class XiaomiGuiTests(unittest.TestCase):
         self.assertEqual(self.panel.extract_button['style'],'Accent.TButton')
         self.assertEqual(self.panel.copy_button['text'],'复制ROM链接')
         self.assertLess(self.panel.copy_button.winfo_width(),self.panel.extract_button.winfo_width())
-        for widget in (self.panel.refresh_button,self.panel.extract_button,self.panel.copy_button,self.panel.open_button,self.panel.progress):
+        for widget in (self.panel.refresh_button,self.panel.extract_button,self.panel.copy_button,self.panel.open_button):
             self.assertTrue(widget.winfo_ismapped())
             self.assertLessEqual(widget.winfo_rooty()+widget.winfo_height(),bottom)
+        self.assertFalse(self.panel.progress.winfo_ismapped())
+        self.panel.set_busy(True);self.root.update()
+        self.assertTrue(self.panel.progress.winfo_ismapped())
+        self.assertLessEqual(self.panel.progress.winfo_rooty()+self.panel.progress.winfo_height(),bottom)
+        self.panel.set_busy(False)
 
 
 if __name__=='__main__':unittest.main()

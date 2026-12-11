@@ -28,7 +28,7 @@ ROOT = APP_DIR
 
 class XiaomiPanel(ttk.Frame):
     def __init__(self, parent):
-        super().__init__(parent, padding=(20, 18))
+        super().__init__(parent, padding=(20, 12))
         self.process = None
         self.events = queue.Queue()
         self.models, self.filtered_models, self.releases = [], [], []
@@ -47,6 +47,7 @@ class XiaomiPanel(ttk.Frame):
         self.filter_text = tk.StringVar()
         self.firmware_query = tk.StringVar()
         self.model_text = tk.StringVar()
+        self.model_count = tk.StringVar()
         self.model_title = tk.StringVar(value='选择手机')
         self.region_text = tk.StringVar(value='国行')
         self.kind = tk.StringVar(value='全部')
@@ -61,7 +62,12 @@ class XiaomiPanel(ttk.Frame):
         self.engine_directory = None
         self.partition_options = {}
         self.transfer_total = 0
+        self.busy_display = False
+        self.status_selection = None
         self._build()
+        self.status.trace_add('write', lambda *_: self.refresh_task_display())
+        self.download_summary.trace_add('write', lambda *_: self.refresh_task_display())
+        self.refresh_task_display()
         self.brand.trace_add('write', lambda *_: self.filter_models())
         self.filter_text.trace_add('write', lambda *_: self.filter_models())
         self.firmware_query.trace_add('write', lambda *_: self.render_releases())
@@ -82,7 +88,7 @@ class XiaomiPanel(ttk.Frame):
 
     def _build(self):
         self.brand_bar = ttk.Frame(self)
-        self.brand_bar.pack(fill='x', pady=(0, 14))
+        self.brand_bar.pack(fill='x', pady=(0, 8))
         self.brand_buttons = []
         self.brand_columns = None
         for brand in BRANDS:
@@ -95,7 +101,9 @@ class XiaomiPanel(ttk.Frame):
         layout.pack(fill='both', expand=True)
         sidebar = ttk.Frame(layout, padding=(0, 0, 18, 0))
         sidebar.pack(side='left', fill='y')
-        ttk.Label(sidebar, text='查找手机', style='Muted.TLabel').pack(anchor='w', pady=(0, 5))
+        device_header=ttk.Frame(sidebar);device_header.pack(fill='x',pady=(0,5))
+        ttk.Label(device_header,text='查找手机',style='Muted.TLabel').pack(side='left')
+        ttk.Label(device_header,textvariable=self.model_count,style='Muted.TLabel').pack(side='right')
         self.search_entry = ttk.Entry(sidebar, textvariable=self.filter_text, width=25)
         self.search_entry.pack(fill='x', pady=(0, 10))
         devices = ttk.Frame(sidebar)
@@ -122,8 +130,10 @@ class XiaomiPanel(ttk.Frame):
         self.versions_button = ttk.Button(header, text='刷新固件', command=lambda: self.load_releases(refresh=True))
         self.versions_button.pack(side='right')
         search = ttk.Frame(content)
-        search.pack(fill='x', pady=(18, 12))
-        ttk.Label(search, text='搜索固件').pack(side='left', padx=(0, 10))
+        search.pack(fill='x', pady=(8, 8))
+        search_title=ttk.Frame(search);search_title.pack(side='left',padx=(0,10))
+        ttk.Label(search_title,text='搜索固件').pack(anchor='w')
+        ttk.Label(search_title,textvariable=self.count_text,style='Muted.TLabel',font=('Microsoft YaHei UI',8)).pack(anchor='w')
         self.firmware_entry = ttk.Entry(search, textvariable=self.firmware_query)
         self.firmware_entry.pack(side='left', fill='x', expand=True)
         self.clear_button = ttk.Button(search, text='清空', width=5, command=lambda: self.firmware_query.set(''))
@@ -134,9 +144,10 @@ class XiaomiPanel(ttk.Frame):
         lower = ttk.Frame(content)
         lower.pack(side='bottom', fill='x')
         table = ttk.Frame(content)
+        self.table = table
         table.pack(fill='both', expand=True)
         columns = ('version', 'kind', 'date', 'size')
-        self.tree = ttk.Treeview(table, columns=columns, show='headings', height=5, selectmode='browse', style='Firmware.Treeview')
+        self.tree = ttk.Treeview(table, columns=columns, show='headings', height=10, selectmode='browse', style='Firmware.Treeview')
         for col, title, width in zip(columns, ['固件版本', '类型', '更新日期', '大小'], [260, 75, 110, 75]):
             self.tree.heading(col, text=title)
             self.tree.column(col, width=width, minwidth=65)
@@ -145,15 +156,10 @@ class XiaomiPanel(ttk.Frame):
         scroll.pack(side='right', fill='y')
         self.tree.configure(yscrollcommand=scroll.set)
         self.tree.bind('<<TreeviewSelect>>', lambda _: self.selection_changed())
-        footer = ttk.Frame(lower)
-        footer.pack(fill='x', pady=(7, 0))
-        ttk.Label(footer, textvariable=self.count_text, style='Muted.TLabel', font=('Microsoft YaHei UI', 9)).pack(side='left')
-        self.empty_label = ttk.Label(footer, text='', foreground='#748197')
-        self.empty_label.pack(side='right')
-        ttk.Label(lower, textvariable=self.filename_text, style='Muted.TLabel', font=('Segoe UI', 9), wraplength=650).pack(anchor='w', pady=(7, 12))
+        self.empty_label = ttk.Label(table, text='', foreground='#748197', background='#ffffff',justify='center')
 
         buttons = ttk.Frame(lower)
-        buttons.pack(fill='x', pady=(0, 12))
+        buttons.pack(fill='x', pady=(8, 6))
         self.extract_button = ttk.Button(buttons, text='下载分区', width=18, style='Accent.TButton', command=lambda: self.selected_task('extract'))
         self.extract_button.pack(side='left')
         self.part_combo = ttk.Combobox(buttons, textvariable=self.partition, values=['init_boot', 'boot'], state='readonly', width=9)
@@ -173,13 +179,16 @@ class XiaomiPanel(ttk.Frame):
         self.browse_button.pack(side='left', padx=6)
         self.open_button = ttk.Button(destination, text='打开', width=6, command=self.open_output)
         self.open_button.pack(side='right')
-        metrics = ttk.Frame(lower)
-        metrics.pack(fill='x', pady=(18, 7))
-        ttk.Label(metrics, textvariable=self.status, wraplength=470, style='Status.TLabel').pack(side='left')
-        ttk.Label(metrics, textvariable=self.traffic, foreground='#198c80').pack(side='right')
-        self.progress = ttk.Progressbar(lower, maximum=100)
-        self.progress.pack(fill='x', pady=(0, 4))
-        ttk.Label(lower, textvariable=self.download_summary, style='Muted.TLabel').pack(anchor='w', pady=(3, 0))
+        self.task_area = ttk.Frame(lower)
+        self.metrics = ttk.Frame(self.task_area)
+        self.metrics.pack(fill='x')
+        self.display_status = tk.StringVar()
+        ttk.Label(self.metrics, textvariable=self.display_status, wraplength=650,style='Muted.TLabel').pack(side='left')
+        ttk.Label(self.metrics, textvariable=self.traffic, foreground='#198c80').pack(side='right')
+        self.transfer_area = ttk.Frame(self.task_area)
+        self.progress = ttk.Progressbar(self.transfer_area, maximum=100)
+        self.progress.pack(fill='x', pady=(4, 3))
+        ttk.Label(self.transfer_area, textvariable=self.download_summary, style='Muted.TLabel').pack(anchor='w')
 
         # The main window stays uncluttered; optional route details use friendly names.
         self.routes = tk.Toplevel(self)
@@ -202,6 +211,32 @@ class XiaomiPanel(ttk.Frame):
                          self.firmware_entry, self.clear_button, self.probe_button, self.copy_button, self.recheck_button,
                          self.part_combo, self.extract_button, self.output_entry, self.browse_button, *self.brand_buttons]
         self.update_actions()
+
+    def refresh_task_display(self):
+        if self.destroyed:return
+        quiet={'','准备就绪','请选择固件','选择手机，查看固件','机型已更新','点击“刷新固件”','请先选择手机','换个关键词试试'}
+        status=self.status.get()
+        busy=self.busy_display or self.process is not None
+        selected=self.selected()
+        if not busy and status in quiet:
+            status='在网站获取链接后，切换到“直链解析”下载分区' if selected and selected.get('website_only') else ''
+        self.display_status.set(status)
+        if busy or status:
+            self.task_area.pack(fill='x',pady=(6,0))
+        else:self.task_area.pack_forget()
+        if busy:self.transfer_area.pack(fill='x')
+        else:self.transfer_area.pack_forget()
+
+    def update_empty_message(self):
+        if self.tree.get_children():
+            self.empty_label.place_forget();return
+        info=getattr(self,'info_by_code',{}).get(self.selected_code)
+        if self.releases:message='没有匹配的固件'
+        elif info and info['brand']=='红魔' and (info['model'].get('china_versions')==0 or getattr(self,'releases_loaded',False)):
+            message='暂无国行固件\n此机型已收录，不以海外版本替代'
+        else:message='选择机型，读取固件版本'
+        self.empty_label.configure(text=message)
+        self.empty_label.place(relx=.5,rely=.52,anchor='center')
 
     def arrange_brands(self, event=None):
         width = event.width if event else self.brand_bar.winfo_width()
@@ -256,6 +291,7 @@ class XiaomiPanel(ttk.Frame):
     def filter_models(self):
         groups = grouped_models(self.models, self.brand.get(), self.filter_text.get())
         self.filtered_models = [item['model'] for _, items in groups for item in items]
+        self.model_count.set(f'{len(self.filtered_models)} 款')
         def descendants(parent=''):
             for child in self.device_tree.get_children(parent):
                 yield child
@@ -308,8 +344,9 @@ class XiaomiPanel(ttk.Frame):
         info = self.info_by_code.get(code)
         self.model_text.set(info['model']['name'] if info else '')
         self.model_title.set(info['label'] if info else '未找到手机')
-        self.region_text.set(SOURCES.get(info['model'].get('provider'),'国行') if info else '')
+        self.region_text.set(('OPUSROM · 固件仅国行' if info['brand']=='红魔' else SOURCES.get(info['model'].get('provider'),'国行')) if info else '')
         if changed:
+            self.releases_loaded = False
             self.releases = []
             self.package = None
             self.tree.delete(*self.tree.get_children())
@@ -324,6 +361,8 @@ class XiaomiPanel(ttk.Frame):
                 self.show_releases(saved['data'])
                 self.status.set('请选择固件' if saved['fresh'] else '显示已保存固件')
         self.update_actions()
+        self.update_empty_message()
+        self.refresh_task_display()
         return changed
 
     def device_selected(self, event=None):
@@ -358,6 +397,7 @@ class XiaomiPanel(ttk.Frame):
     def show_releases(self, releases):
         # Preserve selection by actual firmware identity, never by the old row number.
         previous = self.selected()
+        self.releases_loaded = True
         self.releases = releases
         self.tree.selection_remove(*self.tree.selection())
         self.render_releases()
@@ -394,7 +434,7 @@ class XiaomiPanel(ttk.Frame):
         if children:
             self.tree.selection_set(previous if previous in children else children[0])
         self.count_text.set(f'{len(children)} 个固件' if self.releases else '')
-        self.empty_label.configure(text='没有匹配的固件' if self.releases and not children else '')
+        self.update_empty_message()
         self.selection_changed()
 
     def selected(self):
@@ -406,6 +446,12 @@ class XiaomiPanel(ttk.Frame):
             self.mirrors.delete(*self.mirrors.get_children())
             self.package = None
             selected = self.selected()
+            key=self.release_key(selected)
+            if key != self.status_selection:
+                self.status_selection=key
+                self.status.set('请选择固件')
+                self.download_summary.set('准备就绪')
+                self.traffic.set('')
             self.filename_text.set(selected['filename'] if selected else '')
             self.restore_routes(selected)
             self.update_actions()
@@ -414,6 +460,7 @@ class XiaomiPanel(ttk.Frame):
                 self.download_summary.set(hint)
             elif self.download_summary.get()==hint:
                 self.download_summary.set('准备就绪')
+            self.refresh_task_display()
 
     def update_actions(self):
         if self.process is not None:
@@ -495,6 +542,7 @@ class XiaomiPanel(ttk.Frame):
         self.launch(action, {'release': release, 'output': str(folder), 'partition': partition, 'budget': 256})
 
     def set_busy(self, busy):
+        self.busy_display=busy
         for control in self.controls:
             control.configure(state='disabled' if busy else ('readonly' if isinstance(control, ttk.Combobox) else 'normal'))
         self.stop_button.configure(state='normal' if busy else 'disabled')
@@ -502,6 +550,7 @@ class XiaomiPanel(ttk.Frame):
         self.device_tree.configure(selectmode='none' if busy else 'browse')
         if not busy:
             self.update_actions()
+        self.refresh_task_display()
 
     def launch(self, action, data):
         if self.process is not None:
@@ -560,6 +609,7 @@ class XiaomiPanel(ttk.Frame):
                 self.status.set('网络暂不可用，显示已保存列表')
         if kind == 'models':
             self.download_summary.set('准备就绪')
+            self.releases_loaded = False
             self.releases = []
             self.tree.delete(*self.tree.get_children())
             self.mirrors.delete(*self.mirrors.get_children())
@@ -574,7 +624,7 @@ class XiaomiPanel(ttk.Frame):
         elif kind == 'releases':
             self.download_summary.set('准备就绪')
             self.show_releases(event['data'])
-            self.status.set('显示已保存固件' if self.using_saved_data or event.get('cache', {}).get('stale') else '请选择固件' if self.releases else '此机型暂时没有版本，可稍后刷新')
+            self.status.set('显示已保存固件' if self.using_saved_data or event.get('cache', {}).get('stale') else '请选择固件')
         elif kind == 'package':
             self.package = event['data']
             self.filename_text.set(self.package['filename'])
