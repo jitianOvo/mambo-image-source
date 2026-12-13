@@ -31,9 +31,14 @@ class ModernUiTests(unittest.TestCase):
     def test_both_pages_show_numeric_progress_and_rate(self):
         event={'event':'download','engine':'aria2','completed':4*1048576,'total':8*1048576,
                'downloaded':5*1048576,'speed':2*1048576,'eta':2,'connections':4,'value':45}
+        start={'event':'engine','name':'aria2 · 最多 4 路'}
+        self.app.handle_event(start);self.panel.handle(start)
+        for page in (self.app,self.panel):
+            self.assertNotIn('aria2',page.download_summary.get().lower())
         self.app.handle_event(event);self.panel.handle(event)
         for progress,text in ((self.app.progress,self.app.download_summary),(self.panel.progress,self.panel.download_summary)):
             self.assertEqual(float(progress['value']),50)
+            self.assertNotIn('aria2',text.get().lower())
             self.assertIn('50%',text.get())
             self.assertIn('4.0 MiB / 8.0 MiB',text.get())
             self.assertIn('2.0 MiB/s',text.get())

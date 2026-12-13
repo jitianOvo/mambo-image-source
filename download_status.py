@@ -13,7 +13,7 @@ def download_text(event):
     eta=event.get('eta')
     remaining='计算中' if eta is None else f'{int(max(0,eta))//60}:{int(max(0,eta))%60:02d}'
     return (f'{percent:.0f}%   ·   {size(completed)} / {size(total)}   ·   '
-            f'{size(speed)}/s   ·   剩余 {remaining}   ·   {event.get("engine","内置引擎")}')
+            f'{size(speed)}/s   ·   剩余 {remaining}')
 
 
 class TransferMeter:

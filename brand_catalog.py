@@ -29,7 +29,7 @@ LENOVO_MODELS = (
     ('联想 Y700 二代', 'ZACW0006CN'), ('联想 Y700 三代', 'ZAEF0029CN'),
     ('联想 Y700 四代', 'ZAG40005CN'), ('联想 Y700 五代', 'ZAH20097CN'),
 )
-SOURCES = {'violet': '紫罗兰开放目录', 'lenovo': '联想官方', 'opusrom': 'OPUSROM · 第三方目录'}
+SOURCES = {'violet': '固件目录', 'lenovo': '联想官方', 'opusrom': 'OPUSROM · 第三方目录'}
 
 
 def stable_id(*parts):

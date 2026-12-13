@@ -29,7 +29,7 @@ def engine_path():
     explicit=os.environ.get('MAMBO_ARIA2')
     if explicit:
         path=Path(explicit).expanduser()
-        if not path.is_file():raise OSError('指定的 aria2c 不存在')
+        if not path.is_file():raise OSError('找不到指定的下载组件')
         return str(path.resolve())
     local=ROOT/'tools'/'aria2'/('aria2c.exe' if os.name=='nt' else 'aria2c')
     return str(local) if local.is_file() else shutil.which('aria2c')
@@ -213,9 +213,9 @@ def download(remote,spans,directory,executable):
             time.sleep(.25)
         if code!=0:
             if bridge.error:raise OSError('分区下载中断：'+str(bridge.error)) from None
-            raise OSError(f'aria2 下载未完成（退出码 {code}）')
+            raise OSError(f'下载未完成（退出码 {code}）')
         if not file.is_file() or file.stat().st_size!=bridge.size:
-            raise ValueError('aria2 下载数据长度不一致')
+            raise ValueError('下载数据长度不一致')
         return file
     finally:
         bridge.cancel.set()
@@ -239,7 +239,7 @@ def accelerated_class(base):
         def prepare(self,spans):
             executable=engine_path()
             if not executable:
-                self.notify('engine',name='内置引擎',message='使用内置引擎；安装 aria2 后可并发加速')
+                self.notify('engine',name='内置引擎',message='正在连接…')
                 return
             spans=list(dict.fromkeys(spans))
             total=sum(length for _,length in spans)
@@ -250,7 +250,7 @@ def accelerated_class(base):
             TEMP_ROOT.mkdir(parents=True,exist_ok=True)
             if shutil.disk_usage(TEMP_ROOT).free<total+16*1048576:raise OSError('临时下载空间不足')
             self.temporary=tempfile.TemporaryDirectory(prefix='job-',dir=TEMP_ROOT)
-            self.notify('engine',name='aria2 · 最多 4 路',directory=self.temporary.name,message='aria2 加速已就绪')
+            self.notify('engine',name='并发下载',directory=self.temporary.name,message='正在连接…')
             self.blob_file=download(self,spans,self.temporary.name,executable)
             position=0
             for offset,length in spans:

@@ -1,4 +1,4 @@
-"""曼波镜像源 1.0.5 — Tkinter desktop entry point."""
+"""曼波镜像源 1.0.6 — Tkinter desktop entry point."""
 import json
 import os
 import queue
@@ -243,7 +243,7 @@ class App:
             self.append_log(message)
         if kind == 'engine':
             self.engine_directory = event.get('directory')
-            self.download_summary.set(event['name'])
+            self.download_summary.set('正在连接…')
         elif kind == 'download':
             self.transfer_total=event['total']
             self.progress.stop()

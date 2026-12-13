@@ -648,7 +648,7 @@ class XiaomiPanel(ttk.Frame):
             self.status.set('正在选择下载线路…' if '探测' in message else '正在准备…')
         elif kind == 'engine':
             self.engine_directory=event.get('directory')
-            self.download_summary.set(event['name'])
+            self.download_summary.set('正在连接…')
         elif kind == 'download':
             self.transfer_total=event['total']
             self.progress.stop()
