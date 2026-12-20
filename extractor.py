@@ -52,7 +52,8 @@ class Remote(io.RawIOBase):
         self.size, self.etag = None, None
         self.cache_start, self.cache = 0, b''
         self.ranges = []
-        self.fetch(0, 1)
+        self.first_byte = self.fetch(0, 1)
+        if self.first_byte == b'\x1f':return
         # Cache the ZIP directory and signing comment in one request.
         self.cache_start = max(0, self.size - 131072)
         self.cache = self.fetch(self.cache_start, self.size - self.cache_start)
@@ -252,6 +253,9 @@ def inspect_url(url, budget=32*1024*1024, notify=console_event, remote_factory=R
     url = validate_url(url)
     notify('phase', message='读取固件信息…')
     with remote_factory(url, budget, notify) as remote:
+        if getattr(remote,'first_byte',None)==b'\x1f':
+            from stream_tar import inspect_tar
+            return inspect_tar(remote,notify)
         data = read_payload(remote)
         choices = []
         for raw in data['partitions']:
@@ -275,16 +279,16 @@ def inspect_url(url, budget=32*1024*1024, notify=console_event, remote_factory=R
         return result
 
 
-def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=console_event, remote_factory=Remote, organized=False):
+def extract(url, out, budget=DEFAULT_BUDGET, partition='init_boot', notify=console_event, remote_factory=Remote, organized=False, stream_size=None):
     opened=[]
     def factory(*args):
         remote=remote_factory(*args);opened.append(remote);return remote
-    try:return _extract(url,out,budget,partition,notify,factory,organized)
+    try:return _extract(url,out,budget,partition,notify,factory,organized,stream_size)
     finally:
         for remote in opened:remote.close()
 
 
-def _extract(url, out, budget, partition, notify, remote_factory, organized=False):
+def _extract(url, out, budget, partition, notify, remote_factory, organized=False, stream_size=None):
     url = validate_url(url)
     if partition not in ('boot', 'init_boot'):
         raise ValueError('分区仅支持 boot / init_boot')
@@ -296,6 +300,11 @@ def _extract(url, out, budget, partition, notify, remote_factory, organized=Fals
         raise FileExistsError('Output already exists; originals will not be overwritten')
     notify('phase', message='读取远程 ZIP 目录与分区清单…')
     remote = remote_factory(url, budget, notify)
+    if getattr(remote,'first_byte',None)==b'\x1f':
+        from stream_tar import inspect_tar,extract_tar
+        if stream_size is None:return inspect_tar(remote,notify)
+        if stream_size != remote.size:raise ValueError('Remote archive changed')
+        return extract_tar(remote,out,partition,organized,notify)
     data = read_payload(remote)
     payload, metadata, payload_start = data['payload'], data['metadata'], data['payload_start']
     if organized:
@@ -415,6 +424,7 @@ def main():
     parser.add_argument('--json-events', action='store_true', help='输出 GUI 使用的 JSON 事件流')
     parser.add_argument('--inspect', action='store_true', help='只解析机型、版本和分区，不下载镜像')
     parser.add_argument('--engine',choices=('auto','builtin'),default='auto',help='auto 优先 aria2')
+    parser.add_argument('--stream-size',type=int,help='确认顺序读取的压缩包字节数')
     parser.add_argument('--organized-output',action='store_true',help='统一保存到机型_系统版本文件夹')
     args = parser.parse_args()
     if not 1 <= args.max_download_mib <= 1024:
@@ -434,7 +444,7 @@ def main():
         else:
             from aria_engine import accelerated_class
             factory=accelerated_class(Remote) if args.engine=='auto' else Remote
-            extract(args.url, args.output, args.max_download_mib * 1024 * 1024, args.partition, notify,remote_factory=factory,organized=args.organized_output)
+            extract(args.url, args.output, args.max_download_mib * 1024 * 1024, args.partition, notify,remote_factory=factory,organized=args.organized_output,stream_size=args.stream_size)
     except PartitionUnavailable as exc:
         notify('unavailable',partition=exc.partition,available=exc.available,message=exc.message)
         return 0

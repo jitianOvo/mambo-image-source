@@ -27,7 +27,7 @@ ROOT = APP_DIR
 
 
 class XiaomiPanel(ttk.Frame):
-    def __init__(self, parent):
+    def __init__(self, parent, output=None):
         super().__init__(parent, padding=(20, 12))
         self.process = None
         self.events = queue.Queue()
@@ -52,7 +52,7 @@ class XiaomiPanel(ttk.Frame):
         self.region_text = tk.StringVar(value='国行')
         self.kind = tk.StringVar(value='全部')
         self.partition = tk.StringVar(value='init_boot')
-        self.output = tk.StringVar(value=str(ROOT / 'outputs'))
+        self.output = output if output is not None else tk.StringVar(value=str(ROOT / 'outputs'))
         self.status = tk.StringVar(value='选择手机，查看固件')
         self.traffic = tk.StringVar()
         self.count_text = tk.StringVar()
@@ -750,7 +750,7 @@ class XiaomiPanel(ttk.Frame):
         self.routes.destroy()
 
     def browse(self):
-        path = filedialog.askdirectory(parent=self, initialdir=str(ROOT))
+        path = filedialog.askdirectory(parent=self, initialdir=self.output.get() or str(ROOT))
         if path:
             self.output.set(path)
 

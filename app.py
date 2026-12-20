@@ -1,4 +1,4 @@
-"""曼波镜像源 1.0.6 — Tkinter desktop entry point."""
+"""曼波镜像源 1.0.7 — Tkinter desktop entry point."""
 import json
 import os
 import queue
@@ -74,6 +74,11 @@ class App:
         self._build()
         from app_services import AppServices
         self.services=AppServices(self)
+        saved = self.services.preferences.get('output_dir')
+        if isinstance(saved,str) and saved.strip() and '\x00' not in saved and Path(saved).is_absolute():
+            self.output.set(saved)
+        self.output.trace_add('write', self.output_changed)
+        self.output_timer = None
         mica_titlebar(root)
         self.url.trace_add('write', self.link_changed)
         root.bind('<Control-Return>', lambda event: self.catalog_panel.selected_task('extract') if self.notebook.index('current') == 0 else self.start())
@@ -86,7 +91,7 @@ class App:
         self.hero = hero(self.root, self.logo_image)
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill='both', expand=True)
-        self.catalog_panel = XiaomiPanel(self.notebook)
+        self.catalog_panel = XiaomiPanel(self.notebook, self.output)
         self.notebook.add(self.catalog_panel, text='固件目录')
         extraction_page = ttk.Frame(self.notebook)
         self.notebook.add(extraction_page, text='直链解析')
@@ -140,6 +145,22 @@ class App:
         self.detail.pack(anchor='w', pady=(7, 12))
         self.inputs = [self.url_entry, self.paste_button, self.parse_button, self.output_entry, self.browse_button, *self.radios]
 
+    def output_changed(self,*_):
+        self.current_output = self.catalog_panel.current_output = None
+        if self.output_timer:self.root.after_cancel(self.output_timer)
+        self.output_timer = self.root.after(450,self.remember_output)
+
+    def remember_output(self):
+        self.output_timer = None
+        value = self.output.get().strip()
+        if not value:return
+        try:
+            path = Path(value).expanduser().resolve()
+            if path.exists() and not path.is_dir():return
+            self.services.preferences.set(output_dir=str(path))
+        except (OSError,ValueError,RuntimeError):
+            self.services.status.set('保存路径未记住')
+
     def link_changed(self, *_):
         self.parsed_info = None
         self.parsed_url = None
@@ -192,6 +213,10 @@ class App:
                         raise ValueError('当前固件不支持下载此分区')
                 output = base
                 command = make_command(url, output, partition, int(self.budget.get()))
+                if self.parsed_info and self.parsed_info.get('stream_tar') and self.parsed_url == url:
+                    size = self.parsed_info['archive_size']
+                    if not messagebox.askyesno('顺序读取固件',f'需要从头读取，最多约 {size/1073741824:.2f} GiB。找到 {partition}.img 后停止，不保存整包。继续？',parent=self.root):return
+                    command += ['--stream-size',str(size)]
                 base.mkdir(parents=True, exist_ok=True)
             env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
             self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -217,7 +242,7 @@ class App:
         self.progress.start(12)
         self.set_busy(True)
         self.status.set('正在准备…')
-        self.append_log('开始解析直链' if inspect_only else f'开始提取 {partition}，流量上限 {self.budget.get()} MiB')
+        self.append_log('开始解析直链' if inspect_only else f'开始提取 {partition}')
         threading.Thread(target=self.read_worker, args=(self.process,), daemon=True).start()
 
     def read_worker(self, process):
@@ -255,10 +280,14 @@ class App:
             self.unavailable = event
             self.status.set('此固件没有 ' + event['partition'])
             self.result_text.set(message)
-            self.parsed_info = {'partitions': [{'name':n,'supported':True} for n in event['available']]}
+            self.parsed_info = {**(self.parsed_info if self.parsed_url==self.task_url and self.parsed_info else {}),'partitions': [{'name':n,'supported':True} for n in event['available']]}
             self.parsed_url = self.task_url
             if event['available']:self.partition.set(event['available'][0])
             self.download_summary.set('未开始分区下载 · 可选择现有分区后再下载')
+        elif kind == 'scan':
+            self.progress.stop()
+            self.progress.configure(mode='determinate',value=event['value'])
+            self.status.set(f"正在查找 {self.partition.get()} · 已扫描 {event['value']:.1f}%")
         elif kind == 'transfer':
             self.downloaded.set(f'{event["downloaded"] / 1048576:.1f} MiB')
             self.download_summary.set(self.meter.text(event['downloaded']))
@@ -274,9 +303,9 @@ class App:
             self.result = event
             self.current_output = Path(event['output']).parent
             self.downloaded.set(f'{event["downloaded"]/1048576:.1f} MiB')
-            self.download_summary.set(f'镜像 {event["size"]/1048576:.1f} MiB · 已接收 {event["downloaded"]/1048576:.1f} MiB · 校验通过')
+            self.download_summary.set(f'镜像 {event["size"]/1048576:.1f} MiB · 已接收 {event["downloaded"]/1048576:.1f} MiB · 写入校验通过')
         elif kind == 'parsed' and not self.cancelled:
-            self.download_summary.set('准备就绪 · 已读取分区清单')
+            self.download_summary.set('顺序压缩包 · 分区待确认' if event.get('stream_tar') else '已读取分区清单')
             self.result = event
             self.parsed_info = event
             self.parsed_url = self.task_url
@@ -287,6 +316,9 @@ class App:
                 self.partition.set('init_boot' if 'init_boot' in names else names[0])
             identity = ' · '.join(v for v in (event['brand'], event['model'], event['version']) if v)
             reason = next((p.get('reason') for p in event['partitions'] if p.get('reason')), '暂无可下载分区')
+            if event.get('stream_tar'):
+                self.info_text.set(identity + f'  |  {event["archive_size"]/1073741824:.2f} GiB')
+                return
             self.info_text.set(identity + ('  |  ' + ' / '.join(names) if names else '  |  ' + reason))
         elif kind == 'exit':
             if self.kill_timer:
@@ -299,6 +331,11 @@ class App:
                 try:cleanup_job(self.engine_directory)
                 except (OSError, ValueError) as exc:self.append_log(str(exc))
                 self.engine_directory = None
+            if self.result and self.result.get('stream_tar') and not self.cancelled and event['code']==0:
+                self.status.set('已识别压缩包，选择分区后查找')
+                self.progress.configure(mode='determinate',value=0)
+                if self.action=='extract' and self.parsed_info is self.result:self.start()
+                return
             if self.unavailable and not self.cancelled:
                 self.status.set('此固件没有 ' + self.unavailable['partition'])
                 self.progress.configure(mode='determinate', value=0)
@@ -378,6 +415,9 @@ class App:
         if self.process is not None or self.catalog_panel.process is not None or self.services.downloading:
             self.root.after(100, self.finish_close)
             return
+        if self.output_timer:
+            self.root.after_cancel(self.output_timer)
+            self.remember_output()
         self.catalog_panel.dispose()
         self.services.shutdown()
         self.root.after_cancel(self.timer)
